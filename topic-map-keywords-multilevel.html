@@ -1,0 +1,2455 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clustering Multinivel de Keywords</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Navigation bar */
+        .nav-bar {
+            background: rgba(0,0,0,0.3);
+            padding: 8px 30px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .nav-bar a {
+            color: white;
+            text-decoration: none;
+            padding: 6px 14px;
+            border-radius: 6px;
+            font-size: 0.85em;
+            font-weight: 500;
+            transition: all 0.2s;
+            opacity: 0.8;
+        }
+
+        .nav-bar a:hover {
+            background: rgba(255,255,255,0.2);
+            opacity: 1;
+        }
+
+        .nav-bar a.active {
+            background: rgba(255,255,255,0.25);
+            opacity: 1;
+        }
+
+        .nav-bar .nav-home {
+            font-weight: 700;
+            opacity: 1;
+        }
+
+        .nav-bar .nav-separator {
+            color: rgba(255,255,255,0.3);
+            margin: 0 5px;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 25px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header-left h1 {
+            font-size: 2em;
+            margin-bottom: 5px;
+        }
+
+        .header-left p {
+            font-size: 1em;
+            opacity: 0.9;
+        }
+
+        .server-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 20px;
+            font-size: 0.9em;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #e74c3c;
+        }
+
+        .status-dot.online {
+            background: #2ecc71;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .main-content {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 320px;
+            background: #f8f9fa;
+            border-right: 1px solid #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: width 0.3s;
+        }
+
+        .sidebar.collapsed {
+            width: 50px;
+        }
+
+        .sidebar-toggle {
+            padding: 15px;
+            background: #667eea;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-size: 1.2em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .sidebar-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px;
+        }
+
+        .sidebar.collapsed .sidebar-content {
+            display: none;
+        }
+
+        .sidebar-section {
+            margin-bottom: 20px;
+        }
+
+        .sidebar-section-title {
+            font-weight: 600;
+            color: #667eea;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.95em;
+        }
+
+        /* Search */
+        .search-box {
+            position: relative;
+            margin-bottom: 15px;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 10px 35px 10px 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 0.9em;
+            transition: border-color 0.3s;
+        }
+
+        .search-input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .search-clear {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: #999;
+            font-size: 1.1em;
+            display: none;
+        }
+
+        .search-clear.visible {
+            display: block;
+        }
+
+        .search-results {
+            font-size: 0.85em;
+            color: #666;
+            margin-top: 5px;
+        }
+
+        /* Meta-cluster accordion */
+        .meta-cluster-item {
+            background: white;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        .meta-cluster-header {
+            padding: 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .meta-cluster-header:hover {
+            background: #f0f0f0;
+        }
+
+        .meta-cluster-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 4px;
+            flex-shrink: 0;
+        }
+
+        .meta-cluster-checkbox {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .meta-cluster-name {
+            flex: 1;
+            font-size: 0.9em;
+            font-weight: 500;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .meta-cluster-count {
+            font-size: 0.8em;
+            color: #666;
+            background: #f0f0f0;
+            padding: 2px 8px;
+            border-radius: 10px;
+        }
+
+        .meta-cluster-expand {
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 0.9em;
+            color: #666;
+            transition: transform 0.3s;
+        }
+
+        .meta-cluster-expand.expanded {
+            transform: rotate(180deg);
+        }
+
+        .meta-cluster-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+            background: #fafafa;
+        }
+
+        .meta-cluster-content.expanded {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+
+        .cluster-item {
+            padding: 8px 12px 8px 38px;
+            font-size: 0.85em;
+            border-top: 1px solid #eee;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .cluster-item:hover {
+            background: #f0f0f0;
+        }
+
+        .cluster-item-name {
+            color: #333;
+        }
+
+        .cluster-item-count {
+            color: #999;
+            font-size: 0.9em;
+        }
+
+        /* Filter buttons */
+        .filter-buttons {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 15px;
+        }
+
+        .filter-btn {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid #667eea;
+            background: white;
+            color: #667eea;
+            border-radius: 6px;
+            font-size: 0.8em;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .filter-btn:hover {
+            background: #667eea;
+            color: white;
+        }
+
+        /* Main visualization area */
+        .viz-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            padding: 20px;
+        }
+
+        /* Controls bar */
+        .controls-bar {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .control-label {
+            font-size: 0.85em;
+            color: #666;
+        }
+
+        .zoom-controls {
+            display: flex;
+            gap: 5px;
+        }
+
+        .zoom-btn {
+            width: 32px;
+            height: 32px;
+            border: 1px solid #ddd;
+            background: white;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 1.1em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .zoom-btn:hover {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+
+        .toggle-switch {
+            position: relative;
+            width: 44px;
+            height: 24px;
+        }
+
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            transition: 0.3s;
+            border-radius: 24px;
+        }
+
+        .toggle-slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: 0.3s;
+            border-radius: 50%;
+        }
+
+        .toggle-switch input:checked + .toggle-slider {
+            background-color: #667eea;
+        }
+
+        .toggle-switch input:checked + .toggle-slider:before {
+            transform: translateX(20px);
+        }
+
+        .size-slider {
+            width: 100px;
+        }
+
+        /* Upload area */
+        .upload-section {
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 12px;
+            margin-bottom: 15px;
+        }
+
+        .upload-area {
+            border: 3px dashed #667eea;
+            border-radius: 12px;
+            padding: 30px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: white;
+        }
+
+        .upload-area:hover {
+            border-color: #764ba2;
+            background: #f8f9fa;
+        }
+
+        .upload-area.dragover {
+            border-color: #764ba2;
+            background: #e9ecef;
+        }
+
+        .upload-icon {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        #fileInput {
+            display: none;
+        }
+
+        #fileName {
+            margin-top: 15px;
+            font-weight: 600;
+            color: #2ecc71;
+        }
+
+        /* Parameters panel */
+        .parameters-panel {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 15px;
+            display: none;
+        }
+
+        .parameters-panel.visible {
+            display: block;
+        }
+
+        .parameter-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+        }
+
+        .parameter-item {
+            background: white;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #e0e0e0;
+        }
+
+        .parameter-label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+            font-weight: 600;
+            font-size: 0.85em;
+            color: #333;
+        }
+
+        .tooltip-icon {
+            cursor: help;
+            background: #667eea;
+            color: white;
+            border-radius: 50%;
+            width: 16px;
+            height: 16px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7em;
+        }
+
+        .parameter-input {
+            width: 100%;
+            padding: 8px;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 0.9em;
+        }
+
+        .parameter-input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        /* Action buttons */
+        .action-buttons {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 10px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.95em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: #5a6268;
+        }
+
+        .btn-success {
+            background: #2ecc71;
+            color: white;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Stats cards */
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+            margin-bottom: 15px;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.8em;
+            font-weight: bold;
+        }
+
+        .stat-label {
+            font-size: 0.85em;
+            opacity: 0.9;
+        }
+
+        /* Chart */
+        .chart-container {
+            flex: 1;
+            position: relative;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            overflow: hidden;
+            background: white;
+            min-height: 500px;
+        }
+
+        #chart {
+            width: 100%;
+            height: 100%;
+        }
+
+        #chart svg {
+            display: block;
+        }
+
+        /* Centroid labels */
+        .centroid-label {
+            font-weight: 700;
+            font-size: 12px;
+            fill: #2d3436;
+            pointer-events: none;
+            text-shadow: 1px 1px 2px white, -1px -1px 2px white,
+                         1px -1px 2px white, -1px 1px 2px white;
+        }
+
+        /* Tooltip */
+        .tooltip {
+            position: fixed;
+            background: rgba(0, 0, 0, 0.92);
+            color: white;
+            padding: 14px;
+            border-radius: 10px;
+            pointer-events: none;
+            font-size: 0.9em;
+            z-index: 10000;
+            max-width: 320px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            display: none;
+        }
+
+        .tooltip-keyword {
+            font-weight: bold;
+            margin-bottom: 10px;
+            font-size: 1.1em;
+            color: #a29bfe;
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+            padding-bottom: 8px;
+        }
+
+        .tooltip-metrics {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px 15px;
+        }
+
+        .tooltip-metric {
+            font-size: 0.9em;
+        }
+
+        .tooltip-metric strong {
+            color: #dfe6e9;
+        }
+
+        .tooltip-url {
+            margin-top: 8px;
+            padding: 6px 8px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 4px;
+            font-size: 0.8em;
+            color: #74b9ff;
+            word-break: break-all;
+        }
+
+        .tooltip-cluster {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(255,255,255,0.2);
+            font-size: 0.85em;
+            color: #b2bec3;
+        }
+
+        /* Loading */
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255,255,255,0.95);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            z-index: 100;
+        }
+
+        .loading-overlay.visible {
+            display: flex;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin-bottom: 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            color: #666;
+            font-size: 1em;
+        }
+
+        .progress-bar {
+            width: 200px;
+            height: 6px;
+            background: #e0e0e0;
+            border-radius: 3px;
+            margin-top: 15px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            width: 0%;
+            transition: width 0.3s;
+            animation: progress-pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes progress-pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        /* Messages */
+        .message {
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            display: none;
+        }
+
+        .message.visible {
+            display: block;
+        }
+
+        .message.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .message.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        /* Legend (bottom) */
+        .legend-bottom {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 15px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            max-height: 120px;
+            overflow-y: auto;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            background: white;
+            border-radius: 6px;
+            font-size: 0.85em;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: 2px solid transparent;
+        }
+
+        .legend-item:hover {
+            border-color: #667eea;
+        }
+
+        .legend-item.inactive {
+            opacity: 0.4;
+        }
+
+        .legend-item.highlighted {
+            border-color: #e74c3c;
+            box-shadow: 0 0 8px rgba(231, 76, 60, 0.4);
+        }
+
+        .legend-color {
+            width: 14px;
+            height: 14px;
+            border-radius: 3px;
+        }
+
+        /* Responsive */
+        @media (max-width: 1200px) {
+            .sidebar {
+                width: 280px;
+            }
+        }
+
+        @media (max-width: 900px) {
+            .main-content {
+                flex-direction: column;
+            }
+
+            .sidebar {
+                width: 100%;
+                max-height: 300px;
+                border-right: none;
+                border-bottom: 1px solid #e0e0e0;
+            }
+
+            .sidebar.collapsed {
+                max-height: 50px;
+                width: 100%;
+            }
+        }
+
+        /* Fullscreen */
+        .chart-container.fullscreen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 9999;
+            border-radius: 0;
+            max-height: none;
+        }
+
+        .fullscreen-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 10;
+        }
+
+        /* Highlight for search */
+        .keyword-highlight {
+            stroke: #e74c3c !important;
+            stroke-width: 3px !important;
+            filter: drop-shadow(0 0 6px rgba(231, 76, 60, 0.6));
+        }
+
+        /* Progress stages */
+        .stage {
+            padding: 6px 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            opacity: 0.5;
+            transition: all 0.3s;
+        }
+
+        .stage.active {
+            opacity: 1;
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        .stage.completed {
+            opacity: 1;
+            color: #2ecc71;
+        }
+
+        .stage .stage-icon {
+            font-size: 1.1em;
+        }
+
+        .stage.active .stage-icon {
+            animation: pulse 1s infinite;
+        }
+
+        /* LLM indicator */
+        .llm-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            background: #a29bfe;
+            color: white;
+            border-radius: 12px;
+            font-size: 0.8em;
+            margin-left: 10px;
+        }
+
+        .llm-indicator.active {
+            animation: pulse 1.5s infinite;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="nav-bar">
+            <a href="index.html" class="nav-home">Topic Map</a>
+            <span class="nav-separator">|</span>
+            <a href="topic-map-keywords-multilevel.html" class="active">Clustering Multinivel</a>
+            <a href="content-gap-analysis-v2.html">Content Gap V2</a>
+        </div>
+        <div class="header">
+            <div class="header-left">
+                <h1>Clustering Multinivel de Keywords</h1>
+                <p>Organiza keywords en clusters semanticos y agrupa los clusters en categorias superiores</p>
+            </div>
+            <div class="server-status">
+                <div class="status-dot" id="statusDot"></div>
+                <span id="statusText">Verificando servidor...</span>
+            </div>
+        </div>
+
+        <div class="main-content">
+            <!-- Sidebar -->
+            <div class="sidebar" id="sidebar">
+                <button class="sidebar-toggle" id="sidebarToggle" title="Colapsar/Expandir">
+                    <span id="toggleIcon">◀</span>
+                </button>
+                <div class="sidebar-content">
+                    <!-- Search -->
+                    <div class="sidebar-section">
+                        <div class="sidebar-section-title">
+                            <span>Buscar Keywords</span>
+                        </div>
+                        <div class="search-box">
+                            <input type="text" class="search-input" id="searchInput" placeholder="Buscar keyword...">
+                            <button class="search-clear" id="searchClear">x</button>
+                        </div>
+                        <div class="search-results" id="searchResults"></div>
+                    </div>
+
+                    <!-- Filters -->
+                    <div class="sidebar-section">
+                        <div class="sidebar-section-title">
+                            <span>Filtros de Meta-Clusters</span>
+                        </div>
+                        <div class="filter-buttons">
+                            <button class="filter-btn" id="showAllBtn">Mostrar Todos</button>
+                            <button class="filter-btn" id="hideAllBtn">Ocultar Todos</button>
+                        </div>
+                        <div id="metaClusterList">
+                            <!-- Dynamic content -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main visualization area -->
+            <div class="viz-area">
+                <!-- Upload Section -->
+                <div class="upload-section" id="uploadSection">
+                    <div class="upload-area" id="uploadArea">
+                        <div class="upload-icon">📊</div>
+                        <h3>Arrastra tu archivo Excel o haz clic para seleccionar</h3>
+                        <p>Compatible con Google Search Console y SEMrush</p>
+                        <p style="margin-top: 10px; font-size: 0.85em; color: #666;">
+                            Formatos aceptados: .xlsx, .xls
+                        </p>
+                        <input type="file" id="fileInput" accept=".xlsx,.xls">
+                    </div>
+                    <div id="fileName" style="display: none;"></div>
+                </div>
+
+                <!-- Parameters -->
+                <div class="parameters-panel" id="parametersPanel">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                        <h3 style="color: #667eea;">Parametros de Clustering</h3>
+                        <button class="btn btn-secondary" id="toggleParams" style="padding: 6px 12px; font-size: 0.85em;">
+                            Mostrar/Ocultar
+                        </button>
+                    </div>
+                    <div id="paramsContent">
+                        <!-- Modo de clustering -->
+                        <div style="margin-bottom: 20px; padding: 15px; background: #f0f4ff; border-radius: 8px; border: 2px solid #667eea;">
+                            <div class="parameter-label" style="margin-bottom: 10px; font-size: 1em;">
+                                <strong>Modo de Clustering</strong>
+                            </div>
+                            <div style="display: flex; gap: 15px; flex-wrap: wrap;">
+                                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 10px 15px; background: white; border-radius: 8px; border: 2px solid #ddd; transition: all 0.2s;">
+                                    <input type="radio" name="clusteringMode" value="keywords" checked style="width: 18px; height: 18px;">
+                                    <div>
+                                        <div style="font-weight: 600;">Por Keywords</div>
+                                        <div style="font-size: 0.8em; color: #666;">Clustering directo de keywords</div>
+                                    </div>
+                                </label>
+                                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 10px 15px; background: white; border-radius: 8px; border: 2px solid #ddd; transition: all 0.2s;">
+                                    <input type="radio" name="clusteringMode" value="urls" style="width: 18px; height: 18px;">
+                                    <div>
+                                        <div style="font-weight: 600;">Por URLs</div>
+                                        <div style="font-size: 0.8em; color: #666;">Agrupa KWs por URL, luego clusteriza URLs</div>
+                                    </div>
+                                </label>
+                            </div>
+                            <div id="urlModeInfo" style="display: none; margin-top: 12px; padding: 10px; background: #e8f4fd; border-radius: 6px; font-size: 0.85em; color: #0c5460;">
+                                <strong>Modo URL:</strong> Las keywords se agrupan primero por su URL. Luego se vectoriza cada URL combinando el path + sus keywords asociadas. El clustering se hace sobre URLs, y las keywords heredan el cluster de su URL.
+                            </div>
+                        </div>
+
+                        <div class="parameter-grid">
+                            <div class="parameter-item">
+                                <div class="parameter-label">
+                                    Min Cluster Size
+                                    <span class="tooltip-icon" title="Minimo de elementos por cluster">?</span>
+                                </div>
+                                <input type="number" class="parameter-input" id="minClusterSize" value="25" min="2" max="100">
+                            </div>
+                            <div class="parameter-item">
+                                <div class="parameter-label">
+                                    Min Samples
+                                    <span class="tooltip-icon" title="Vecinos minimos para core point">?</span>
+                                </div>
+                                <input type="number" class="parameter-input" id="minSamples" value="10" min="2" max="25">
+                            </div>
+                            <div class="parameter-item">
+                                <div class="parameter-label">
+                                    Num Meta-Clusters
+                                    <span class="tooltip-icon" title="Categorias de nivel 2">?</span>
+                                </div>
+                                <input type="number" class="parameter-input" id="numMetaClusters" value="20" min="3" max="50">
+                            </div>
+                            <div class="parameter-item">
+                                <div class="parameter-label">
+                                    UMAP Neighbors
+                                    <span class="tooltip-icon" title="Vecinos para UMAP">?</span>
+                                </div>
+                                <input type="number" class="parameter-input" id="nNeighbors" value="25" min="5" max="100">
+                            </div>
+                            <div class="parameter-item">
+                                <div class="parameter-label">
+                                    Min Distance
+                                    <span class="tooltip-icon" title="Distancia minima UMAP">?</span>
+                                </div>
+                                <input type="number" class="parameter-input" id="minDist" value="0.1" min="0" max="1" step="0.05">
+                            </div>
+                            <div class="parameter-item">
+                                <div class="parameter-label">
+                                    Usar LLM para Nombres
+                                    <span class="tooltip-icon" title="Genera nombres mas naturales pero tarda ~2-3 seg por cluster">?</span>
+                                </div>
+                                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.9em;">
+                                    <input type="checkbox" id="useLLMNames" style="width: 18px; height: 18px;">
+                                    <span>Activar IA (Ollama)</span>
+                                </label>
+                                <div id="llmWarning" style="display: none; margin-top: 8px; padding: 8px; background: #fff3cd; border-radius: 6px; font-size: 0.8em; color: #856404;">
+                                    <strong>Atencion:</strong> Con LLM el proceso puede tardar <span id="estimatedTime">2-5 minutos</span> dependiendo del numero de clusters.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Action buttons -->
+                <div class="action-buttons">
+                    <button class="btn btn-primary" id="processBtn" disabled>
+                        Procesar y Visualizar
+                    </button>
+                    <button class="btn btn-success" id="exportExcelBtn" disabled>
+                        Exportar Excel
+                    </button>
+                    <button class="btn btn-secondary" id="exportSvgBtn" disabled>
+                        Exportar SVG
+                    </button>
+                    <button class="btn btn-secondary" id="resetBtn">
+                        Reset
+                    </button>
+                </div>
+
+                <!-- Messages -->
+                <div class="message error" id="errorMsg"></div>
+                <div class="message success" id="successMsg"></div>
+
+                <!-- Stats -->
+                <div class="stats" id="stats" style="display: none;">
+                    <div class="stat-card">
+                        <div class="stat-value" id="totalKeywords">0</div>
+                        <div class="stat-label">Total Keywords</div>
+                    </div>
+                    <div class="stat-card" id="urlsStatCard" style="display: none;">
+                        <div class="stat-value" id="totalUrls">0</div>
+                        <div class="stat-label">URLs Unicas</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="level1Clusters">0</div>
+                        <div class="stat-label" id="level1Label">Clusters Nivel 1</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="level2Clusters">0</div>
+                        <div class="stat-label">Meta-Clusters</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="visibleCount">0</div>
+                        <div class="stat-label">Visibles</div>
+                    </div>
+                </div>
+
+                <!-- Controls bar -->
+                <div class="controls-bar" id="controlsBar" style="display: none;">
+                    <div class="control-group">
+                        <span class="control-label">Zoom:</span>
+                        <div class="zoom-controls">
+                            <button class="zoom-btn" id="zoomIn" title="Acercar">+</button>
+                            <button class="zoom-btn" id="zoomOut" title="Alejar">-</button>
+                            <button class="zoom-btn" id="zoomReset" title="Reset">⌂</button>
+                        </div>
+                    </div>
+                    <div class="control-group">
+                        <span class="control-label">Centroides:</span>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="showCentroids" checked>
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                    <div class="control-group">
+                        <span class="control-label">Labels:</span>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="showLabels" checked>
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                    <div class="control-group">
+                        <span class="control-label">Tamano base:</span>
+                        <input type="range" class="size-slider" id="pointSize" min="2" max="10" value="4">
+                    </div>
+                    <div class="control-group" id="viewModeControl" style="display: none;">
+                        <span class="control-label">Visualizar:</span>
+                        <select id="viewMode" style="padding: 6px 10px; border-radius: 6px; border: 1px solid #ddd; font-size: 0.9em; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; font-weight: 500;">
+                            <option value="keywords">Keywords</option>
+                            <option value="urls">URLs</option>
+                        </select>
+                    </div>
+                    <div class="control-group">
+                        <span class="control-label">Escalar por:</span>
+                        <select id="sizeMetric" style="padding: 6px 10px; border-radius: 6px; border: 1px solid #ddd; font-size: 0.9em;">
+                            <option value="none">Sin escala</option>
+                            <option value="Clicks" selected>Clicks</option>
+                            <option value="Impressions">Impresiones</option>
+                            <option value="Volume">Volumen</option>
+                            <option value="Traffic">Trafico</option>
+                            <option value="Position">Posicion (inverso)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Chart -->
+                <div class="chart-container" id="chartContainer" style="display: none;">
+                    <button class="btn btn-secondary fullscreen-btn" id="fullscreenBtn" title="Pantalla completa">⛶</button>
+                    <div id="chart"></div>
+                    <div class="loading-overlay" id="loadingOverlay">
+                        <div class="spinner"></div>
+                        <div class="loading-text" id="loadingText">Procesando keywords...</div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="progressFill"></div>
+                        </div>
+                        <div id="progressStages" style="margin-top: 20px; text-align: left; font-size: 0.85em; color: #666;">
+                            <div class="stage" id="stage1"><span class="stage-icon">⏳</span> Cargando archivo Excel</div>
+                            <div class="stage" id="stage2"><span class="stage-icon">⏳</span> Vectorizando keywords</div>
+                            <div class="stage" id="stage3"><span class="stage-icon">⏳</span> Clustering nivel 1 (BERTopic)</div>
+                            <div class="stage" id="stage4"><span class="stage-icon">⏳</span> Meta-clustering nivel 2</div>
+                            <div class="stage" id="stage5"><span class="stage-icon">⏳</span> Calculando UMAP 2D</div>
+                            <div class="stage" id="stage6"><span class="stage-icon">⏳</span> Generando nombres de clusters</div>
+                        </div>
+                        <div id="elapsedTime" style="margin-top: 15px; font-size: 0.9em; color: #667eea;"></div>
+                    </div>
+                </div>
+
+                <!-- Legend bottom -->
+                <div class="legend-bottom" id="legendBottom" style="display: none;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tooltip -->
+    <div class="tooltip" id="tooltip"></div>
+
+    <script>
+        // ==========================================
+        // CONFIGURATION
+        // ==========================================
+        const CONFIG = {
+            API_URL: 'http://localhost:5000',
+            COLORS: [
+                '#e74c3c', '#3498db', '#2ecc71', '#f39c12', '#9b59b6',
+                '#1abc9c', '#e67e22', '#34495e', '#16a085', '#c0392b',
+                '#2980b9', '#27ae60', '#d35400', '#8e44ad', '#f1c40f',
+                '#00cec9', '#fd79a8', '#6c5ce7', '#00b894', '#e17055',
+                '#0984e3', '#fdcb6e', '#a29bfe', '#74b9ff', '#55efc4',
+                '#fab1a0', '#81ecec', '#dfe6e9', '#ffeaa7', '#ff7675'
+            ],
+            DEBOUNCE_DELAY: 150
+        };
+
+        // ==========================================
+        // STATE
+        // ==========================================
+        const state = {
+            uploadedFile: null,
+            clusteringData: null,
+            selectedMetrics: ['Volume', 'Clicks', 'Impressions', 'Position', 'CTR', 'URL', 'Traffic'],
+            visibleMetaClusters: new Set(),
+            searchQuery: '',
+            zoomTransform: null,
+            colorMap: {},
+            serverOnline: false,
+            svg: null,
+            g: null,
+            zoom: null,
+            xScale: null,
+            yScale: null,
+            sizeScale: null,
+            startTime: null,
+            timerInterval: null,
+            sizeMetric: 'Clicks', // Metric used for bubble size
+            viewMode: 'keywords' // 'keywords' or 'urls'
+        };
+
+        // ==========================================
+        // UTILITIES
+        // ==========================================
+        function debounce(fn, delay) {
+            let timeoutId;
+            return function(...args) {
+                clearTimeout(timeoutId);
+                timeoutId = setTimeout(() => fn.apply(this, args), delay);
+            };
+        }
+
+        function getColor(metaClusterName) {
+            if (!state.colorMap[metaClusterName]) {
+                const index = Object.keys(state.colorMap).length;
+                state.colorMap[metaClusterName] = CONFIG.COLORS[index % CONFIG.COLORS.length];
+            }
+            return state.colorMap[metaClusterName];
+        }
+
+        function getAdaptiveTooltipPosition(event) {
+            const tooltipWidth = 320;
+            const tooltipHeight = 280;
+            const margin = 15;
+
+            let x = event.clientX + margin;
+            let y = event.clientY + margin;
+
+            if (x + tooltipWidth > window.innerWidth) {
+                x = event.clientX - tooltipWidth - margin;
+            }
+            if (y + tooltipHeight > window.innerHeight) {
+                y = event.clientY - tooltipHeight - margin;
+            }
+
+            x = Math.max(10, Math.min(x, window.innerWidth - tooltipWidth - 10));
+            y = Math.max(10, Math.min(y, window.innerHeight - tooltipHeight - 10));
+
+            return { x, y };
+        }
+
+        // ==========================================
+        // DOM ELEMENTS
+        // ==========================================
+        const elements = {
+            statusDot: document.getElementById('statusDot'),
+            statusText: document.getElementById('statusText'),
+            sidebar: document.getElementById('sidebar'),
+            sidebarToggle: document.getElementById('sidebarToggle'),
+            toggleIcon: document.getElementById('toggleIcon'),
+            searchInput: document.getElementById('searchInput'),
+            searchClear: document.getElementById('searchClear'),
+            searchResults: document.getElementById('searchResults'),
+            showAllBtn: document.getElementById('showAllBtn'),
+            hideAllBtn: document.getElementById('hideAllBtn'),
+            metaClusterList: document.getElementById('metaClusterList'),
+            uploadArea: document.getElementById('uploadArea'),
+            fileInput: document.getElementById('fileInput'),
+            fileName: document.getElementById('fileName'),
+            parametersPanel: document.getElementById('parametersPanel'),
+            toggleParams: document.getElementById('toggleParams'),
+            paramsContent: document.getElementById('paramsContent'),
+            processBtn: document.getElementById('processBtn'),
+            exportExcelBtn: document.getElementById('exportExcelBtn'),
+            exportSvgBtn: document.getElementById('exportSvgBtn'),
+            resetBtn: document.getElementById('resetBtn'),
+            errorMsg: document.getElementById('errorMsg'),
+            successMsg: document.getElementById('successMsg'),
+            stats: document.getElementById('stats'),
+            controlsBar: document.getElementById('controlsBar'),
+            chartContainer: document.getElementById('chartContainer'),
+            chart: document.getElementById('chart'),
+            legendBottom: document.getElementById('legendBottom'),
+            tooltip: document.getElementById('tooltip'),
+            loadingOverlay: document.getElementById('loadingOverlay'),
+            loadingText: document.getElementById('loadingText'),
+            progressFill: document.getElementById('progressFill'),
+            zoomIn: document.getElementById('zoomIn'),
+            zoomOut: document.getElementById('zoomOut'),
+            zoomReset: document.getElementById('zoomReset'),
+            showCentroids: document.getElementById('showCentroids'),
+            showLabels: document.getElementById('showLabels'),
+            pointSize: document.getElementById('pointSize'),
+            fullscreenBtn: document.getElementById('fullscreenBtn'),
+            viewMode: document.getElementById('viewMode'),
+            viewModeControl: document.getElementById('viewModeControl')
+        };
+
+        // ==========================================
+        // SERVER CHECK
+        // ==========================================
+        function checkServer() {
+            fetch(`${CONFIG.API_URL}/health`)
+                .then(res => res.json())
+                .then(() => {
+                    state.serverOnline = true;
+                    elements.statusDot.classList.add('online');
+                    elements.statusText.textContent = 'Servidor Online';
+                })
+                .catch(() => {
+                    state.serverOnline = false;
+                    elements.statusDot.classList.remove('online');
+                    elements.statusText.textContent = 'Servidor Offline';
+                });
+        }
+
+        // ==========================================
+        // FILE HANDLING
+        // ==========================================
+        function handleFileSelect(file) {
+            console.log('handleFileSelect called with:', file);
+            if (!file.name.match(/\.(xlsx|xls)$/)) {
+                showError('Por favor selecciona un archivo Excel (.xlsx o .xls)');
+                return;
+            }
+            state.uploadedFile = file;
+            elements.fileName.textContent = `Archivo: ${file.name}`;
+            elements.fileName.style.display = 'block';
+            elements.parametersPanel.classList.add('visible');
+            elements.processBtn.disabled = false;
+            console.log('File selected, button enabled:', !elements.processBtn.disabled);
+        }
+
+        // ==========================================
+        // PROCESSING
+        // ==========================================
+        async function processFile() {
+            console.log('processFile called');
+            console.log('uploadedFile:', state.uploadedFile);
+
+            if (!state.uploadedFile) {
+                showError('No hay archivo seleccionado');
+                return;
+            }
+
+            // Show chart container to display loading
+            elements.chartContainer.style.display = 'block';
+
+            // Detectar modo de clustering
+            const clusteringMode = document.querySelector('input[name="clusteringMode"]:checked').value;
+            const isUrlMode = clusteringMode === 'urls';
+
+            const formData = new FormData();
+            formData.append('file', state.uploadedFile);
+            formData.append('n_neighbors', document.getElementById('nNeighbors').value);
+            formData.append('min_dist', document.getElementById('minDist').value);
+            formData.append('metric_columns', JSON.stringify(state.selectedMetrics));
+            formData.append('use_llm_names', document.getElementById('useLLMNames').checked ? 'true' : 'false');
+
+            // Parámetros específicos según modo
+            if (isUrlMode) {
+                formData.append('min_cluster_size', document.getElementById('minClusterSize').value);
+                formData.append('min_samples', document.getElementById('minSamples').value);
+                formData.append('num_meta_clusters', document.getElementById('numMetaClusters').value);
+            } else {
+                formData.append('level1_min_cluster_size', document.getElementById('minClusterSize').value);
+                formData.append('level1_min_samples', document.getElementById('minSamples').value);
+                formData.append('level2_num_clusters', document.getElementById('numMetaClusters').value);
+            }
+
+            const endpoint = isUrlMode ? '/cluster_by_url' : '/cluster_keywords_multilevel';
+            console.log('Sending request to:', `${CONFIG.API_URL}${endpoint}`);
+            console.log('Clustering mode:', clusteringMode);
+
+            const useLLM = document.getElementById('useLLMNames').checked;
+            let loadingText = isUrlMode
+                ? 'Agrupando keywords por URL y clusterizando...'
+                : 'Procesando keywords y generando clusters...';
+            if (useLLM) {
+                loadingText = 'Procesando con IA (puede tardar varios minutos)...';
+            }
+
+            showLoading(true, loadingText);
+            hideMessages();
+
+            try {
+                const response = await fetch(`${CONFIG.API_URL}${endpoint}`, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                console.log('Response status:', response.status);
+
+                const data = await response.json();
+                console.log('Response data:', data);
+
+                if (response.ok) {
+                    state.clusteringData = data;
+                    state.colorMap = {};
+
+                    // Calculate elapsed time
+                    const elapsedSeconds = Math.floor((Date.now() - state.startTime) / 1000);
+                    const timeStr = formatTime(elapsedSeconds);
+
+                    // Initialize all meta-clusters as visible
+                    state.visibleMetaClusters = new Set(
+                        data.level2_clusters.map(c => c.meta_cluster_name)
+                    );
+
+                    showSuccess(`Completado en ${timeStr}: ${data.total_keywords} keywords en ${data.level2_clusters.length} meta-clusters`);
+                    updateUI(data);
+                    initializeVisualization(data);
+                    elements.exportExcelBtn.disabled = false;
+                    elements.exportSvgBtn.disabled = false;
+                } else {
+                    console.error('Server error:', data);
+                    showError(data.error || 'Error al procesar el archivo');
+                }
+            } catch (error) {
+                console.error('Fetch error:', error);
+                showError('Error de conexion: ' + error.message);
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        // ==========================================
+        // UI UPDATES
+        // ==========================================
+        function updateUI(data) {
+            // Stats
+            document.getElementById('totalKeywords').textContent = data.total_keywords;
+            document.getElementById('level1Clusters').textContent = data.level1_clusters.length;
+            document.getElementById('level2Clusters').textContent = data.level2_clusters.length;
+            updateVisibleCount();
+            elements.stats.style.display = 'grid';
+
+            // Mostrar URLs si es modo URL
+            const isUrlMode = data.clustering_mode === 'url_based';
+            const urlsStatCard = document.getElementById('urlsStatCard');
+            const level1Label = document.getElementById('level1Label');
+
+            if (isUrlMode && data.total_urls) {
+                urlsStatCard.style.display = 'block';
+                document.getElementById('totalUrls').textContent = data.total_urls;
+                level1Label.textContent = 'Clusters de URLs';
+                // Mostrar selector de modo (Keywords/URLs)
+                elements.viewModeControl.style.display = 'flex';
+            } else {
+                urlsStatCard.style.display = 'none';
+                level1Label.textContent = 'Clusters Nivel 1';
+                elements.viewModeControl.style.display = 'none';
+            }
+
+            // Sidebar meta-clusters
+            renderMetaClusterList(data);
+
+            // Legend bottom
+            renderLegendBottom(data);
+
+            // Show controls
+            elements.controlsBar.style.display = 'flex';
+            elements.chartContainer.style.display = 'block';
+            elements.legendBottom.style.display = 'flex';
+        }
+
+        function updateVisibleCount() {
+            if (!state.clusteringData) return;
+            let count;
+            if (state.viewMode === 'urls' && state.clusteringData.urls_data) {
+                count = state.clusteringData.urls_data.filter(
+                    u => state.visibleMetaClusters.has(u.meta_cluster_name)
+                ).length;
+            } else {
+                count = state.clusteringData.keywords_data.filter(
+                    k => state.visibleMetaClusters.has(k.meta_cluster_name)
+                ).length;
+            }
+            document.getElementById('visibleCount').textContent = count;
+        }
+
+        function renderMetaClusterList(data) {
+            elements.metaClusterList.innerHTML = '';
+
+            // Sort by keyword count
+            const sorted = [...data.level2_clusters].sort((a, b) => b.total_keywords - a.total_keywords);
+
+            sorted.forEach(meta => {
+                const color = getColor(meta.meta_cluster_name);
+                const isVisible = state.visibleMetaClusters.has(meta.meta_cluster_name);
+
+                const item = document.createElement('div');
+                item.className = 'meta-cluster-item';
+                item.innerHTML = `
+                    <div class="meta-cluster-header" data-meta="${meta.meta_cluster_name}">
+                        <input type="checkbox" class="meta-cluster-checkbox"
+                               ${isVisible ? 'checked' : ''}
+                               data-meta="${meta.meta_cluster_name}">
+                        <div class="meta-cluster-color" style="background: ${color}"></div>
+                        <span class="meta-cluster-name" title="${meta.meta_cluster_name}">${meta.meta_cluster_name}</span>
+                        <span class="meta-cluster-count">${meta.total_keywords}</span>
+                        <button class="meta-cluster-expand">▼</button>
+                    </div>
+                    <div class="meta-cluster-content">
+                        ${meta.level1_clusters.map(c => `
+                            <div class="cluster-item" data-cluster="${c.cluster_name}">
+                                <span class="cluster-item-name">${c.cluster_name}</span>
+                                <span class="cluster-item-count">(${c.count})</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+
+                elements.metaClusterList.appendChild(item);
+            });
+
+            // Event listeners for checkboxes
+            elements.metaClusterList.querySelectorAll('.meta-cluster-checkbox').forEach(cb => {
+                cb.addEventListener('change', (e) => {
+                    e.stopPropagation();
+                    const metaName = e.target.dataset.meta;
+                    if (e.target.checked) {
+                        state.visibleMetaClusters.add(metaName);
+                    } else {
+                        state.visibleMetaClusters.delete(metaName);
+                    }
+                    updateVisualization();
+                    updateLegendState();
+                    updateVisibleCount();
+                });
+            });
+
+            // Event listeners for expand buttons
+            elements.metaClusterList.querySelectorAll('.meta-cluster-expand').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const content = btn.closest('.meta-cluster-item').querySelector('.meta-cluster-content');
+                    btn.classList.toggle('expanded');
+                    content.classList.toggle('expanded');
+                });
+            });
+
+            // Event listeners for cluster items
+            elements.metaClusterList.querySelectorAll('.cluster-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    const clusterName = item.dataset.cluster;
+                    highlightCluster(clusterName);
+                });
+            });
+        }
+
+        function renderLegendBottom(data) {
+            elements.legendBottom.innerHTML = '';
+
+            const sorted = [...data.level2_clusters].sort((a, b) => b.total_keywords - a.total_keywords);
+
+            sorted.forEach(meta => {
+                const color = getColor(meta.meta_cluster_name);
+                const isVisible = state.visibleMetaClusters.has(meta.meta_cluster_name);
+
+                const item = document.createElement('div');
+                item.className = `legend-item ${isVisible ? '' : 'inactive'}`;
+                item.dataset.meta = meta.meta_cluster_name;
+                item.innerHTML = `
+                    <div class="legend-color" style="background: ${color}"></div>
+                    <span>${meta.meta_cluster_name} (${meta.total_keywords})</span>
+                `;
+
+                item.addEventListener('click', () => {
+                    toggleMetaCluster(meta.meta_cluster_name);
+                });
+
+                elements.legendBottom.appendChild(item);
+            });
+        }
+
+        function updateLegendState() {
+            elements.legendBottom.querySelectorAll('.legend-item').forEach(item => {
+                const metaName = item.dataset.meta;
+                if (state.visibleMetaClusters.has(metaName)) {
+                    item.classList.remove('inactive');
+                } else {
+                    item.classList.add('inactive');
+                }
+            });
+
+            // Update sidebar checkboxes
+            elements.metaClusterList.querySelectorAll('.meta-cluster-checkbox').forEach(cb => {
+                cb.checked = state.visibleMetaClusters.has(cb.dataset.meta);
+            });
+        }
+
+        function toggleMetaCluster(metaName) {
+            if (state.visibleMetaClusters.has(metaName)) {
+                state.visibleMetaClusters.delete(metaName);
+            } else {
+                state.visibleMetaClusters.add(metaName);
+            }
+            updateVisualization();
+            updateLegendState();
+            updateVisibleCount();
+        }
+
+        // ==========================================
+        // VISUALIZATION
+        // ==========================================
+        function initializeVisualization(data) {
+            const container = elements.chart;
+            container.innerHTML = '';
+
+            if (!data.keywords_data || data.keywords_data.length === 0) {
+                container.innerHTML = '<p style="padding: 40px; text-align: center; color: #666;">No hay datos para visualizar</p>';
+                return;
+            }
+
+            const rect = container.getBoundingClientRect();
+            const width = rect.width || 800;
+            const height = rect.height || 600;
+            const margin = { top: 30, right: 30, bottom: 30, left: 30 };
+
+            // Create SVG
+            state.svg = d3.select('#chart')
+                .append('svg')
+                .attr('width', width)
+                .attr('height', height);
+
+            // Create main group for zoom
+            state.g = state.svg.append('g');
+
+            // Calculate scales
+            const xExtent = d3.extent(data.keywords_data, d => d.x);
+            const yExtent = d3.extent(data.keywords_data, d => d.y);
+
+            const padding = 1;
+            state.xScale = d3.scaleLinear()
+                .domain([xExtent[0] - padding, xExtent[1] + padding])
+                .range([margin.left, width - margin.right]);
+
+            state.yScale = d3.scaleLinear()
+                .domain([yExtent[0] - padding, yExtent[1] + padding])
+                .range([height - margin.bottom, margin.top]);
+
+            // Setup zoom
+            state.zoom = d3.zoom()
+                .scaleExtent([0.5, 20])
+                .on('zoom', (event) => {
+                    state.zoomTransform = event.transform;
+                    state.g.attr('transform', event.transform);
+                });
+
+            state.svg.call(state.zoom);
+
+            // Render elements
+            renderVisualization();
+        }
+
+        function renderVisualization() {
+            if (!state.clusteringData || !state.g) return;
+
+            const data = state.clusteringData;
+            const baseRadius = parseInt(elements.pointSize.value);
+            const showCentroids = elements.showCentroids.checked;
+            const showLabels = elements.showLabels.checked;
+            const sizeMetric = document.getElementById('sizeMetric').value;
+            const viewMode = state.viewMode;
+
+            // Clear previous
+            state.g.selectAll('*').remove();
+
+            // Determinar qué datos visualizar (keywords o urls)
+            let visibleData;
+            if (viewMode === 'urls' && data.urls_data && data.urls_data.length > 0) {
+                visibleData = data.urls_data.filter(
+                    u => state.visibleMetaClusters.has(u.meta_cluster_name)
+                );
+            } else {
+                visibleData = data.keywords_data.filter(
+                    k => state.visibleMetaClusters.has(k.meta_cluster_name)
+                );
+            }
+
+            // Calculate size scale based on metric
+            let getRadius;
+            if (sizeMetric === 'none') {
+                getRadius = () => viewMode === 'urls' ? baseRadius * 1.5 : baseRadius;
+            } else if (sizeMetric === 'Position') {
+                // Position: lower is better, so invert
+                const maxPos = d3.max(visibleData, d => d[sizeMetric] || 100) || 100;
+                state.sizeScale = d3.scaleSqrt()
+                    .domain([1, maxPos])
+                    .range([baseRadius * 2.5, baseRadius * 0.5]);
+                getRadius = (d) => {
+                    const val = d[sizeMetric];
+                    if (val === undefined || val === null || val <= 0) return baseRadius;
+                    return state.sizeScale(val);
+                };
+            } else {
+                // Clicks, Impressions, Volume, Traffic: higher is better
+                const maxVal = d3.max(visibleData, d => d[sizeMetric] || 0) || 1;
+                const minR = viewMode === 'urls' ? baseRadius : baseRadius * 0.5;
+                const maxR = viewMode === 'urls' ? baseRadius * 4 : baseRadius * 3;
+                state.sizeScale = d3.scaleSqrt()
+                    .domain([0, maxVal])
+                    .range([minR, maxR]);
+                getRadius = (d) => {
+                    const val = d[sizeMetric];
+                    if (val === undefined || val === null || val <= 0) return minR;
+                    return state.sizeScale(val);
+                };
+            }
+
+            // Highlight search matches
+            const searchQuery = state.searchQuery.toLowerCase().trim();
+            let matchingItems = [];
+            if (searchQuery) {
+                if (viewMode === 'urls') {
+                    matchingItems = visibleData.filter(u =>
+                        u.url.toLowerCase().includes(searchQuery) ||
+                        (u.keywords_sample && u.keywords_sample.some(k => k.toLowerCase().includes(searchQuery)))
+                    );
+                } else {
+                    matchingItems = visibleData.filter(k => k.keyword.toLowerCase().includes(searchQuery));
+                }
+            }
+
+            // Draw points (keywords or URLs depending on mode)
+            const pointClass = viewMode === 'urls' ? 'url-point' : 'keyword';
+            state.g.selectAll(`.${pointClass}`)
+                .data(visibleData)
+                .enter()
+                .append('circle')
+                .attr('class', d => {
+                    let isMatch = false;
+                    if (viewMode === 'urls') {
+                        isMatch = matchingItems.some(m => m.url === d.url);
+                    } else {
+                        isMatch = matchingItems.some(m => m.keyword === d.keyword);
+                    }
+                    return `${pointClass} ${isMatch ? 'keyword-highlight' : ''}`;
+                })
+                .attr('cx', d => state.xScale(d.x))
+                .attr('cy', d => state.yScale(d.y))
+                .attr('r', d => getRadius(d))
+                .attr('fill', d => getColor(d.meta_cluster_name))
+                .attr('opacity', viewMode === 'urls' ? 0.8 : 0.7)
+                .attr('stroke', viewMode === 'urls' ? '#2d3436' : '#fff')
+                .attr('stroke-width', viewMode === 'urls' ? 2 : 1)
+                .on('mouseover', viewMode === 'urls' ? handleUrlMouseOver : handleMouseOver)
+                .on('mouseout', handleMouseOut)
+                .on('click', viewMode === 'urls' ? handleUrlClick : handleClick);
+
+            // Draw centroids
+            if (showCentroids) {
+                const centroids = calculateCentroids(visibleData);
+
+                state.g.selectAll('.centroid')
+                    .data(centroids)
+                    .enter()
+                    .append('circle')
+                    .attr('class', 'centroid')
+                    .attr('cx', d => state.xScale(d.x))
+                    .attr('cy', d => state.yScale(d.y))
+                    .attr('r', 20)
+                    .attr('fill', d => getColor(d.meta_cluster_name))
+                    .attr('opacity', 0.85)
+                    .attr('stroke', '#2d3436')
+                    .attr('stroke-width', 3);
+
+                // Draw labels
+                if (showLabels) {
+                    state.g.selectAll('.centroid-label')
+                        .data(centroids)
+                        .enter()
+                        .append('text')
+                        .attr('class', 'centroid-label')
+                        .attr('x', d => state.xScale(d.x))
+                        .attr('y', d => state.yScale(d.y) - 28)
+                        .attr('text-anchor', 'middle')
+                        .text(d => `${d.meta_cluster_name} (${d.count})`);
+                }
+            }
+
+            // Update search results count
+            if (searchQuery) {
+                const label = viewMode === 'urls' ? 'URLs' : 'keywords';
+                elements.searchResults.textContent = `${matchingItems.length} ${label} encontrados`;
+            }
+        }
+
+        function calculateCentroids(keywords) {
+            const groups = {};
+            keywords.forEach(k => {
+                if (!groups[k.meta_cluster_name]) {
+                    groups[k.meta_cluster_name] = { x: [], y: [], count: 0 };
+                }
+                groups[k.meta_cluster_name].x.push(k.x);
+                groups[k.meta_cluster_name].y.push(k.y);
+                groups[k.meta_cluster_name].count++;
+            });
+
+            return Object.entries(groups).map(([name, data]) => ({
+                meta_cluster_name: name,
+                x: d3.mean(data.x),
+                y: d3.mean(data.y),
+                count: data.count
+            }));
+        }
+
+        function updateVisualization() {
+            renderVisualization();
+        }
+
+        // ==========================================
+        // EVENT HANDLERS
+        // ==========================================
+        function formatMetricValue(metric, value) {
+            if (value === undefined || value === null) return '-';
+
+            // Format based on metric type
+            if (metric === 'CTR' || metric === 'ctr') {
+                // CTR as percentage
+                const pct = typeof value === 'number' ? (value * 100).toFixed(2) : value;
+                return `${pct}%`;
+            } else if (metric === 'Position' || metric === 'position') {
+                return typeof value === 'number' ? value.toFixed(1) : value;
+            } else if (metric === 'Clicks' || metric === 'Impressions' || metric === 'Volume' || metric === 'Traffic') {
+                // Format large numbers with separators
+                return typeof value === 'number' ? value.toLocaleString() : value;
+            }
+            return value;
+        }
+
+        function handleMouseOver(event, d) {
+            // Get current radius for this element
+            const currentRadius = parseFloat(d3.select(this).attr('r'));
+
+            d3.select(this)
+                .transition()
+                .duration(150)
+                .attr('r', currentRadius + 3)
+                .attr('opacity', 1)
+                .attr('stroke-width', 2);
+
+            const pos = getAdaptiveTooltipPosition(event);
+
+            // Build metrics HTML with better formatting
+            let metricsHtml = '';
+            const metricsToShow = ['Clicks', 'Impressions', 'CTR', 'Position', 'Volume', 'Traffic', 'KD', 'CPC'];
+
+            metricsToShow.forEach(metric => {
+                // Check multiple possible column names
+                const possibleNames = [metric, metric.toLowerCase(), metric.toUpperCase()];
+                let value = null;
+
+                for (const name of possibleNames) {
+                    if (d[name] !== undefined && d[name] !== null) {
+                        value = d[name];
+                        break;
+                    }
+                }
+
+                if (value !== null) {
+                    metricsHtml += `<div class="tooltip-metric"><strong>${metric}:</strong> ${formatMetricValue(metric, value)}</div>`;
+                }
+            });
+
+            // Get URL if available
+            let urlHtml = '';
+            const url = d.URL || d.url || d.Url || d['Ranked URL'] || d['Highest Rank URL'];
+            if (url) {
+                // Truncate long URLs
+                const displayUrl = url.length > 50 ? url.substring(0, 47) + '...' : url;
+                urlHtml = `<div class="tooltip-url" title="${url}"><strong>URL:</strong> ${displayUrl}</div>`;
+            }
+
+            elements.tooltip.innerHTML = `
+                <div class="tooltip-keyword">${d.keyword}</div>
+                ${metricsHtml ? `<div class="tooltip-metrics">${metricsHtml}</div>` : ''}
+                ${urlHtml}
+                <div class="tooltip-cluster">
+                    <strong>Cluster:</strong> ${d.cluster_name}<br>
+                    <strong>Meta-Cluster:</strong> ${d.meta_cluster_name}
+                </div>
+            `;
+            elements.tooltip.style.display = 'block';
+            elements.tooltip.style.left = pos.x + 'px';
+            elements.tooltip.style.top = pos.y + 'px';
+        }
+
+        function handleMouseOut(event, d) {
+            // Calculate original radius
+            const baseRadius = parseInt(elements.pointSize.value);
+            const sizeMetric = document.getElementById('sizeMetric').value;
+            let originalRadius = baseRadius;
+
+            if (sizeMetric !== 'none' && state.sizeScale) {
+                const val = d[sizeMetric];
+                if (val !== undefined && val !== null && val > 0) {
+                    originalRadius = state.sizeScale(val);
+                } else if (sizeMetric === 'Position') {
+                    originalRadius = baseRadius;
+                } else {
+                    originalRadius = baseRadius * 0.5;
+                }
+            }
+
+            d3.select(this)
+                .transition()
+                .duration(150)
+                .attr('r', originalRadius)
+                .attr('opacity', 0.7)
+                .attr('stroke-width', 1);
+
+            elements.tooltip.style.display = 'none';
+        }
+
+        function handleClick(event, d) {
+            // Could implement selection or detail view
+            console.log('Clicked:', d);
+        }
+
+        function handleUrlMouseOver(event, d) {
+            // Get current radius for this element
+            const currentRadius = parseFloat(d3.select(this).attr('r'));
+
+            d3.select(this)
+                .transition()
+                .duration(150)
+                .attr('r', currentRadius + 4)
+                .attr('opacity', 1)
+                .attr('stroke-width', 3);
+
+            const pos = getAdaptiveTooltipPosition(event);
+
+            // Build metrics HTML for URL
+            let metricsHtml = '';
+            const metricsToShow = ['Clicks', 'Impressions', 'CTR', 'Position', 'Volume', 'Traffic'];
+
+            metricsToShow.forEach(metric => {
+                const possibleNames = [metric, metric.toLowerCase(), metric.toUpperCase()];
+                let value = null;
+
+                for (const name of possibleNames) {
+                    if (d[name] !== undefined && d[name] !== null) {
+                        value = d[name];
+                        break;
+                    }
+                }
+
+                if (value !== null) {
+                    metricsHtml += `<div class="tooltip-metric"><strong>${metric}:</strong> ${formatMetricValue(metric, value)}</div>`;
+                }
+            });
+
+            // Keywords sample
+            let keywordsSampleHtml = '';
+            if (d.keywords_sample && d.keywords_sample.length > 0) {
+                keywordsSampleHtml = `
+                    <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #eee;">
+                        <strong>Keywords (${d.keywords_count}):</strong>
+                        <div style="font-size: 0.85em; color: #666; margin-top: 4px;">
+                            ${d.keywords_sample.slice(0, 5).join(', ')}${d.keywords_count > 5 ? '...' : ''}
+                        </div>
+                    </div>
+                `;
+            }
+
+            elements.tooltip.innerHTML = `
+                <div class="tooltip-keyword" style="font-size: 1em; word-break: break-all;">${d.url_short || d.url}</div>
+                ${metricsHtml ? `<div class="tooltip-metrics">${metricsHtml}</div>` : ''}
+                ${keywordsSampleHtml}
+                <div class="tooltip-cluster">
+                    <strong>Cluster:</strong> ${d.cluster_name}<br>
+                    <strong>Meta-Cluster:</strong> ${d.meta_cluster_name}
+                </div>
+            `;
+            elements.tooltip.style.display = 'block';
+            elements.tooltip.style.left = pos.x + 'px';
+            elements.tooltip.style.top = pos.y + 'px';
+        }
+
+        function handleUrlClick(event, d) {
+            // Open URL in new tab
+            if (d.url) {
+                window.open(d.url, '_blank');
+            }
+        }
+
+        function highlightCluster(clusterName) {
+            state.g.selectAll('.keyword')
+                .classed('keyword-highlight', d => d.cluster_name === clusterName);
+
+            // Zoom to cluster
+            const clusterKeywords = state.clusteringData.keywords_data.filter(
+                k => k.cluster_name === clusterName
+            );
+            if (clusterKeywords.length > 0) {
+                const xExtent = d3.extent(clusterKeywords, d => d.x);
+                const yExtent = d3.extent(clusterKeywords, d => d.y);
+
+                const cx = (xExtent[0] + xExtent[1]) / 2;
+                const cy = (yExtent[0] + yExtent[1]) / 2;
+
+                state.svg.transition()
+                    .duration(500)
+                    .call(
+                        state.zoom.transform,
+                        d3.zoomIdentity
+                            .translate(state.svg.attr('width') / 2, state.svg.attr('height') / 2)
+                            .scale(3)
+                            .translate(-state.xScale(cx), -state.yScale(cy))
+                    );
+            }
+        }
+
+        // ==========================================
+        // SEARCH
+        // ==========================================
+        const handleSearch = debounce((query) => {
+            state.searchQuery = query;
+            elements.searchClear.classList.toggle('visible', query.length > 0);
+
+            if (!state.clusteringData) return;
+
+            if (query.length === 0) {
+                elements.searchResults.textContent = '';
+                renderVisualization();
+                return;
+            }
+
+            const matches = state.clusteringData.keywords_data.filter(
+                k => k.keyword.toLowerCase().includes(query.toLowerCase())
+            );
+
+            elements.searchResults.textContent = `${matches.length} resultados`;
+
+            // Highlight matching legend items
+            elements.legendBottom.querySelectorAll('.legend-item').forEach(item => {
+                const metaName = item.dataset.meta;
+                const hasMatch = matches.some(m => m.meta_cluster_name === metaName);
+                item.classList.toggle('highlighted', hasMatch && query.length > 0);
+            });
+
+            renderVisualization();
+        }, CONFIG.DEBOUNCE_DELAY);
+
+        // ==========================================
+        // EXPORT
+        // ==========================================
+        function exportToExcel() {
+            if (!state.clusteringData) return;
+
+            const rows = state.clusteringData.keywords_data.map(kw => {
+                const row = {
+                    'Keyword': kw.keyword,
+                    'Cluster Nivel 1': kw.cluster_name,
+                    'Meta-Cluster Nivel 2': kw.meta_cluster_name,
+                    'X': kw.x,
+                    'Y': kw.y
+                };
+                state.selectedMetrics.forEach(metric => {
+                    if (kw[metric] !== undefined) {
+                        row[metric] = kw[metric];
+                    }
+                });
+                return row;
+            });
+
+            const ws = XLSX.utils.json_to_sheet(rows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Keywords');
+
+            // Add summary sheet
+            const summary = state.clusteringData.level2_clusters.map(meta => ({
+                'Meta-Cluster': meta.meta_cluster_name,
+                'Total Keywords': meta.total_keywords,
+                'Clusters Nivel 1': meta.level1_clusters.length
+            }));
+            const wsSummary = XLSX.utils.json_to_sheet(summary);
+            XLSX.utils.book_append_sheet(wb, wsSummary, 'Resumen');
+
+            XLSX.writeFile(wb, 'clustering_multinivel.xlsx');
+            showSuccess('Excel exportado correctamente');
+        }
+
+        function exportToSVG() {
+            if (!state.svg) return;
+
+            const svgElement = state.svg.node();
+            const serializer = new XMLSerializer();
+            let svgString = serializer.serializeToString(svgElement);
+
+            // Add styles
+            svgString = svgString.replace('<svg', `<svg xmlns="http://www.w3.org/2000/svg"`);
+
+            const blob = new Blob([svgString], { type: 'image/svg+xml' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'clustering_visualization.svg';
+            a.click();
+            URL.revokeObjectURL(url);
+
+            showSuccess('SVG exportado correctamente');
+        }
+
+        // ==========================================
+        // MESSAGES
+        // ==========================================
+        function showError(message) {
+            elements.errorMsg.textContent = message;
+            elements.errorMsg.classList.add('visible');
+            setTimeout(() => elements.errorMsg.classList.remove('visible'), 5000);
+        }
+
+        function showSuccess(message) {
+            elements.successMsg.textContent = message;
+            elements.successMsg.classList.add('visible');
+            setTimeout(() => elements.successMsg.classList.remove('visible'), 3000);
+        }
+
+        function hideMessages() {
+            elements.errorMsg.classList.remove('visible');
+            elements.successMsg.classList.remove('visible');
+        }
+
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            if (mins > 0) {
+                return `${mins}m ${secs}s`;
+            }
+            return `${secs}s`;
+        }
+
+        function startTimer() {
+            state.startTime = Date.now();
+            const elapsedEl = document.getElementById('elapsedTime');
+
+            state.timerInterval = setInterval(() => {
+                const elapsed = Math.floor((Date.now() - state.startTime) / 1000);
+                elapsedEl.textContent = `Tiempo transcurrido: ${formatTime(elapsed)}`;
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (state.timerInterval) {
+                clearInterval(state.timerInterval);
+                state.timerInterval = null;
+            }
+        }
+
+        function resetStages() {
+            for (let i = 1; i <= 6; i++) {
+                const stage = document.getElementById(`stage${i}`);
+                stage.classList.remove('active', 'completed');
+                stage.querySelector('.stage-icon').textContent = '⏳';
+            }
+        }
+
+        function setStage(stageNum, status) {
+            const stage = document.getElementById(`stage${stageNum}`);
+            const icon = stage.querySelector('.stage-icon');
+
+            if (status === 'active') {
+                stage.classList.add('active');
+                stage.classList.remove('completed');
+                icon.textContent = '🔄';
+            } else if (status === 'completed') {
+                stage.classList.remove('active');
+                stage.classList.add('completed');
+                icon.textContent = '✅';
+            }
+        }
+
+        function simulateProgress(useLLM) {
+            // Simulate progress stages based on typical processing times
+            const baseDelay = useLLM ? 1500 : 800;
+
+            setTimeout(() => setStage(1, 'completed'), baseDelay * 0.5);
+            setTimeout(() => { setStage(1, 'completed'); setStage(2, 'active'); }, baseDelay * 1);
+            setTimeout(() => { setStage(2, 'completed'); setStage(3, 'active'); }, baseDelay * 2);
+            setTimeout(() => { setStage(3, 'completed'); setStage(4, 'active'); }, baseDelay * 3);
+            setTimeout(() => { setStage(4, 'completed'); setStage(5, 'active'); }, baseDelay * 4);
+            setTimeout(() => { setStage(5, 'completed'); setStage(6, 'active'); }, baseDelay * 5);
+
+            // Progress bar
+            elements.progressFill.style.width = '10%';
+            setTimeout(() => elements.progressFill.style.width = '25%', baseDelay * 1);
+            setTimeout(() => elements.progressFill.style.width = '40%', baseDelay * 2);
+            setTimeout(() => elements.progressFill.style.width = '55%', baseDelay * 3);
+            setTimeout(() => elements.progressFill.style.width = '70%', baseDelay * 4);
+            setTimeout(() => elements.progressFill.style.width = '85%', baseDelay * 5);
+        }
+
+        function showLoading(show, text = 'Procesando...') {
+            elements.loadingOverlay.classList.toggle('visible', show);
+            elements.loadingText.textContent = text;
+
+            if (show) {
+                resetStages();
+                setStage(1, 'active');
+                startTimer();
+
+                const useLLM = document.getElementById('useLLMNames').checked;
+                simulateProgress(useLLM);
+            } else {
+                stopTimer();
+                // Mark all as completed
+                for (let i = 1; i <= 6; i++) {
+                    setStage(i, 'completed');
+                }
+                elements.progressFill.style.width = '100%';
+                setTimeout(() => elements.progressFill.style.width = '0%', 500);
+            }
+        }
+
+        // ==========================================
+        // RESET
+        // ==========================================
+        function resetAll() {
+            state.uploadedFile = null;
+            state.clusteringData = null;
+            state.visibleMetaClusters = new Set();
+            state.searchQuery = '';
+            state.zoomTransform = null;
+            state.colorMap = {};
+
+            elements.fileInput.value = '';
+            elements.fileName.style.display = 'none';
+            elements.parametersPanel.classList.remove('visible');
+            elements.stats.style.display = 'none';
+            elements.controlsBar.style.display = 'none';
+            elements.chartContainer.style.display = 'none';
+            elements.legendBottom.style.display = 'none';
+            elements.chart.innerHTML = '';
+            elements.metaClusterList.innerHTML = '';
+            elements.searchInput.value = '';
+            elements.searchResults.textContent = '';
+            elements.processBtn.disabled = true;
+            elements.exportExcelBtn.disabled = true;
+            elements.exportSvgBtn.disabled = true;
+
+            hideMessages();
+        }
+
+        // ==========================================
+        // EVENT LISTENERS
+        // ==========================================
+        function setupEventListeners() {
+            // Server check
+            checkServer();
+            setInterval(checkServer, 5000);
+
+            // Sidebar toggle
+            elements.sidebarToggle.addEventListener('click', () => {
+                elements.sidebar.classList.toggle('collapsed');
+                elements.toggleIcon.textContent = elements.sidebar.classList.contains('collapsed') ? '▶' : '◀';
+            });
+
+            // File upload
+            elements.uploadArea.addEventListener('click', () => elements.fileInput.click());
+            elements.uploadArea.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                elements.uploadArea.classList.add('dragover');
+            });
+            elements.uploadArea.addEventListener('dragleave', () => {
+                elements.uploadArea.classList.remove('dragover');
+            });
+            elements.uploadArea.addEventListener('drop', (e) => {
+                e.preventDefault();
+                elements.uploadArea.classList.remove('dragover');
+                if (e.dataTransfer.files[0]) handleFileSelect(e.dataTransfer.files[0]);
+            });
+            elements.fileInput.addEventListener('change', (e) => {
+                if (e.target.files[0]) handleFileSelect(e.target.files[0]);
+            });
+
+            // Parameters toggle
+            elements.toggleParams.addEventListener('click', () => {
+                elements.paramsContent.style.display =
+                    elements.paramsContent.style.display === 'none' ? 'block' : 'none';
+            });
+
+            // Process button
+            elements.processBtn.addEventListener('click', () => {
+                console.log('Process button clicked');
+                processFile();
+            });
+
+            // Export buttons
+            elements.exportExcelBtn.addEventListener('click', exportToExcel);
+            elements.exportSvgBtn.addEventListener('click', exportToSVG);
+
+            // Reset button
+            elements.resetBtn.addEventListener('click', resetAll);
+
+            // Search
+            elements.searchInput.addEventListener('input', (e) => handleSearch(e.target.value));
+            elements.searchClear.addEventListener('click', () => {
+                elements.searchInput.value = '';
+                handleSearch('');
+            });
+
+            // Filter buttons
+            elements.showAllBtn.addEventListener('click', () => {
+                if (state.clusteringData) {
+                    state.visibleMetaClusters = new Set(
+                        state.clusteringData.level2_clusters.map(c => c.meta_cluster_name)
+                    );
+                    updateVisualization();
+                    updateLegendState();
+                    updateVisibleCount();
+                }
+            });
+
+            elements.hideAllBtn.addEventListener('click', () => {
+                state.visibleMetaClusters = new Set();
+                updateVisualization();
+                updateLegendState();
+                updateVisibleCount();
+            });
+
+            // Zoom controls
+            elements.zoomIn.addEventListener('click', () => {
+                state.svg.transition().duration(300).call(state.zoom.scaleBy, 1.5);
+            });
+
+            elements.zoomOut.addEventListener('click', () => {
+                state.svg.transition().duration(300).call(state.zoom.scaleBy, 0.67);
+            });
+
+            elements.zoomReset.addEventListener('click', () => {
+                state.svg.transition().duration(300).call(state.zoom.transform, d3.zoomIdentity);
+            });
+
+            // View toggles
+            elements.showCentroids.addEventListener('change', renderVisualization);
+            elements.showLabels.addEventListener('change', renderVisualization);
+            elements.pointSize.addEventListener('input', renderVisualization);
+            document.getElementById('sizeMetric').addEventListener('change', renderVisualization);
+
+            // View mode toggle (Keywords vs URLs)
+            elements.viewMode.addEventListener('change', (e) => {
+                state.viewMode = e.target.value;
+                updateVisibleCount();
+                renderVisualization();
+            });
+
+            // LLM warning toggle
+            document.getElementById('useLLMNames').addEventListener('change', (e) => {
+                const warning = document.getElementById('llmWarning');
+                warning.style.display = e.target.checked ? 'block' : 'none';
+            });
+
+            // Clustering mode toggle
+            document.querySelectorAll('input[name="clusteringMode"]').forEach(radio => {
+                radio.addEventListener('change', (e) => {
+                    const urlModeInfo = document.getElementById('urlModeInfo');
+                    urlModeInfo.style.display = e.target.value === 'urls' ? 'block' : 'none';
+
+                    // Ajustar valores por defecto según modo
+                    if (e.target.value === 'urls') {
+                        document.getElementById('minClusterSize').value = '5';
+                        document.getElementById('minSamples').value = '3';
+                        document.getElementById('numMetaClusters').value = '15';
+                    } else {
+                        document.getElementById('minClusterSize').value = '25';
+                        document.getElementById('minSamples').value = '10';
+                        document.getElementById('numMetaClusters').value = '20';
+                    }
+                });
+            });
+
+            // Fullscreen
+            elements.fullscreenBtn.addEventListener('click', () => {
+                elements.chartContainer.classList.toggle('fullscreen');
+                if (elements.chartContainer.classList.contains('fullscreen')) {
+                    elements.fullscreenBtn.textContent = '✕';
+                } else {
+                    elements.fullscreenBtn.textContent = '⛶';
+                }
+                // Reinitialize chart for new size
+                if (state.clusteringData) {
+                    setTimeout(() => initializeVisualization(state.clusteringData), 100);
+                }
+            });
+
+            // Window resize
+            window.addEventListener('resize', debounce(() => {
+                if (state.clusteringData && !elements.chartContainer.classList.contains('fullscreen')) {
+                    initializeVisualization(state.clusteringData);
+                }
+            }, 250));
+        }
+
+        // ==========================================
+        // INITIALIZATION
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', () => {
+            setupEventListeners();
+        });
+    </script>
+</body>
+</html>

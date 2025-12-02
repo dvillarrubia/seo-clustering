@@ -1,0 +1,3357 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Content Gap Analysis V2 - Multi-Competidor</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            color: #e0e0e0;
+        }
+        .container { max-width: 1900px; margin: 0 auto; padding: 15px; }
+        /* Navigation bar */
+        .nav-bar {
+            background: rgba(0,0,0,0.4);
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 15px;
+            border-radius: 10px;
+        }
+        .nav-bar a {
+            color: #e0e0e0;
+            text-decoration: none;
+            padding: 6px 14px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            transition: all 0.2s;
+            opacity: 0.8;
+        }
+        .nav-bar a:hover {
+            background: rgba(255,255,255,0.15);
+            opacity: 1;
+        }
+        .nav-bar a.active {
+            background: rgba(102, 126, 234, 0.4);
+            opacity: 1;
+        }
+        .nav-bar .nav-home {
+            font-weight: 700;
+            opacity: 1;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .nav-bar .nav-separator {
+            color: rgba(255,255,255,0.2);
+            margin: 0 5px;
+        }
+
+        header { text-align: center; margin-bottom: 20px; }
+        header h1 {
+            font-size: 2.2rem;
+            background: linear-gradient(90deg, #667eea, #764ba2, #f093fb);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 5px;
+        }
+        header p { color: #888; font-size: 1rem; }
+        .version-badge {
+            display: inline-block;
+            background: linear-gradient(135deg, #43e97b, #38f9d7);
+            color: #1a1a2e;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            margin-left: 10px;
+        }
+
+        /* Layout principal */
+        .main-layout {
+            display: grid;
+            grid-template-columns: 320px 1fr 420px;
+            gap: 15px;
+            min-height: calc(100vh - 120px);
+        }
+        .panel {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 15px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+        }
+        .panel h2 {
+            font-size: 1.1rem;
+            margin-bottom: 12px;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Upload sections */
+        .upload-section {
+            margin-bottom: 15px;
+            padding: 12px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+        }
+        .upload-section h3 {
+            font-size: 0.85rem;
+            margin-bottom: 8px;
+            color: #ccc;
+        }
+        .upload-zone {
+            border: 2px dashed rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+        .upload-zone:hover { border-color: #667eea; background: rgba(102, 126, 234, 0.1); }
+        .upload-zone.has-file { border-color: #43e97b; background: rgba(67, 233, 123, 0.1); }
+        .upload-zone input[type="file"] {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            opacity: 0;
+            cursor: pointer;
+            z-index: 10;
+        }
+        .upload-zone .icon { font-size: 1.8rem; margin-bottom: 5px; display: block; }
+        .upload-zone .upload-text { font-size: 0.85rem; color: #ccc; }
+        .upload-zone .filename {
+            font-size: 0.75rem;
+            color: #43e97b;
+            margin-top: 5px;
+            word-break: break-all;
+            font-weight: 600;
+        }
+        .own-upload { border-color: rgba(102, 126, 234, 0.5); }
+        .own-upload.has-file { border-color: #667eea; background: rgba(102, 126, 234, 0.15); }
+
+        /* Competitor files list */
+        .competitor-files-list {
+            max-height: 150px;
+            overflow-y: auto;
+            margin-top: 8px;
+        }
+        .competitor-file-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 10px;
+            background: rgba(231, 76, 60, 0.15);
+            border-radius: 6px;
+            margin-bottom: 5px;
+            font-size: 0.8rem;
+        }
+        .competitor-file-item .name {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            color: #e74c3c;
+        }
+        .competitor-file-item .remove-btn {
+            background: none;
+            border: none;
+            color: #e74c3c;
+            cursor: pointer;
+            font-size: 1rem;
+            padding: 0 5px;
+            opacity: 0.7;
+        }
+        .competitor-file-item .remove-btn:hover { opacity: 1; }
+        .add-competitor-zone {
+            border: 2px dashed rgba(231, 76, 60, 0.4);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+        }
+        .add-competitor-zone:hover {
+            border-color: #e74c3c;
+            background: rgba(231, 76, 60, 0.1);
+        }
+
+        /* Form controls */
+        .form-group { margin-bottom: 12px; }
+        .form-group label {
+            display: block;
+            font-size: 0.8rem;
+            color: #aaa;
+            margin-bottom: 4px;
+        }
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 8px 10px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 6px;
+            color: #fff;
+            font-size: 0.85rem;
+        }
+        .form-group input:focus, .form-group select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        /* Buttons */
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            width: 100%;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .btn-export {
+            background: linear-gradient(135deg, #43e97b, #38f9d7);
+            color: #1a1a2e;
+            margin-top: 8px;
+        }
+
+        /* Dashboard Stats */
+        .dashboard-stats {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        .stat-card {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+        }
+        .stat-card .value {
+            font-size: 1.5rem;
+            font-weight: 700;
+        }
+        .stat-card .label {
+            font-size: 0.7rem;
+            color: #888;
+            margin-top: 3px;
+        }
+        .stat-card.gaps .value { color: #e74c3c; }
+        .stat-card.clusters .value { color: #9b59b6; }
+        .stat-card.opportunities .value { color: #43e97b; }
+        .stat-card.score .value { color: #f39c12; }
+
+        /* Filters Panel */
+        .filters-panel {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+            padding: 12px;
+            margin-bottom: 15px;
+        }
+        .filters-panel h3 {
+            font-size: 0.9rem;
+            margin-bottom: 10px;
+            color: #ccc;
+        }
+        .filter-row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 8px;
+        }
+        .filter-chip {
+            padding: 5px 10px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 15px;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .filter-chip:hover { background: rgba(255, 255, 255, 0.2); }
+        .filter-chip.active {
+            background: #667eea;
+            border-color: #667eea;
+            color: white;
+        }
+        .filter-chip.intent-informational.active { background: #3498db; border-color: #3498db; }
+        .filter-chip.intent-commercial.active { background: #9b59b6; border-color: #9b59b6; }
+        .filter-chip.intent-transactional.active { background: #e74c3c; border-color: #e74c3c; }
+        .filter-chip.intent-navigational.active { background: #f39c12; border-color: #f39c12; }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            gap: 5px;
+            margin-bottom: 12px;
+        }
+        .tab {
+            flex: 1;
+            padding: 8px;
+            background: rgba(0, 0, 0, 0.2);
+            border: none;
+            border-radius: 6px;
+            color: #888;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .tab:hover { background: rgba(255, 255, 255, 0.1); }
+        .tab.active {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+        }
+        .tab .count {
+            display: block;
+            font-size: 1.1rem;
+            font-weight: 700;
+            margin-bottom: 2px;
+        }
+
+        /* Clusters View */
+        .clusters-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+            max-height: calc(100vh - 350px);
+            overflow-y: auto;
+        }
+        .cluster-card {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+            padding: 12px;
+            border-left: 4px solid #9b59b6;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .cluster-card:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateX(3px);
+        }
+        .cluster-card.expanded { background: rgba(155, 89, 182, 0.15); }
+        .cluster-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 8px;
+        }
+        .cluster-name {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: #fff;
+        }
+        .cluster-score {
+            background: linear-gradient(135deg, #f39c12, #e67e22);
+            color: white;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 0.7rem;
+            font-weight: 700;
+        }
+        .cluster-meta {
+            display: flex;
+            gap: 12px;
+            font-size: 0.75rem;
+            color: #888;
+            margin-bottom: 6px;
+        }
+        .cluster-meta span { color: #667eea; font-weight: 600; }
+        .cluster-intent {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 0.65rem;
+            text-transform: uppercase;
+        }
+        .cluster-intent.informational { background: rgba(52, 152, 219, 0.3); color: #3498db; }
+        .cluster-intent.commercial { background: rgba(155, 89, 182, 0.3); color: #9b59b6; }
+        .cluster-intent.transactional { background: rgba(231, 76, 60, 0.3); color: #e74c3c; }
+        .cluster-intent.navigational { background: rgba(243, 156, 18, 0.3); color: #f39c12; }
+        .cluster-keywords {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .cluster-keyword-item {
+            padding: 6px 8px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 4px;
+            margin-bottom: 4px;
+            font-size: 0.8rem;
+            display: flex;
+            justify-content: space-between;
+        }
+        .cluster-keyword-item .kw { color: #ccc; }
+        .cluster-keyword-item .score-badge {
+            background: rgba(243, 156, 18, 0.3);
+            color: #f39c12;
+            padding: 1px 6px;
+            border-radius: 8px;
+            font-size: 0.65rem;
+        }
+
+        /* Keyword List */
+        .keyword-list {
+            max-height: calc(100vh - 350px);
+            overflow-y: auto;
+        }
+        .keyword-item {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 6px;
+            border-left: 3px solid transparent;
+            transition: all 0.2s;
+        }
+        .keyword-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateX(3px);
+        }
+        .keyword-item.gap { border-left-color: #e74c3c; }
+        .keyword-item.opportunity { border-left-color: #43e97b; }
+        .keyword-item.shared { border-left-color: #f39c12; }
+        .keyword-item .keyword-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 5px;
+        }
+        .keyword-item .keyword-text {
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: #fff;
+            word-break: break-word;
+            flex: 1;
+        }
+        .keyword-item .score-badge {
+            background: linear-gradient(135deg, #f39c12, #e67e22);
+            color: white;
+            padding: 2px 6px;
+            border-radius: 8px;
+            font-size: 0.65rem;
+            font-weight: 700;
+            margin-left: 8px;
+        }
+        .keyword-item .metrics {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            font-size: 0.7rem;
+            color: #888;
+        }
+        .keyword-item .metric span { color: #667eea; font-weight: 600; }
+        .keyword-item .intent-badge {
+            padding: 1px 6px;
+            border-radius: 8px;
+            font-size: 0.6rem;
+            text-transform: uppercase;
+        }
+        .keyword-item .competitors-list {
+            margin-top: 5px;
+            font-size: 0.7rem;
+            color: #e74c3c;
+        }
+
+        /* Chart */
+        .chart-container {
+            position: relative;
+            height: 100%;
+            min-height: 500px;
+        }
+        .chart-container svg {
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+        }
+
+        /* Legend */
+        .legend {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px;
+            border-radius: 8px;
+            z-index: 10;
+            font-size: 0.75rem;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 5px;
+            cursor: pointer;
+            opacity: 1;
+            transition: opacity 0.2s;
+        }
+        .legend-item.inactive { opacity: 0.3; }
+        .legend-item .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+        .legend-item .dot.own { background: #667eea; }
+        .legend-item .dot.own-exclusive { background: #43e97b; }
+        .legend-item .dot.competitor { background: #e74c3c; }
+        .legend-item .dot.shared { background: #f39c12; }
+
+        /* Zoom controls */
+        .zoom-controls {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            z-index: 10;
+        }
+        .zoom-btn {
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #fff;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .zoom-btn:hover { background: rgba(102, 126, 234, 0.6); }
+
+        /* Tooltip */
+        .tooltip {
+            position: absolute;
+            pointer-events: none;
+            background: rgba(15, 15, 25, 0.98);
+            border: 1px solid rgba(155, 89, 182, 0.4);
+            border-radius: 10px;
+            padding: 12px 14px;
+            font-size: 0.8rem;
+            max-width: 320px;
+            min-width: 220px;
+            z-index: 100;
+            opacity: 0;
+            transition: opacity 0.15s ease-out;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        }
+        .tooltip.visible { opacity: 1; }
+        .tooltip .kw {
+            font-weight: 600;
+            color: #fff;
+            margin-bottom: 8px;
+            word-break: break-word;
+            font-size: 0.9rem;
+            line-height: 1.3;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 6px;
+        }
+        .tooltip .source {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 6px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+        .tooltip .source.own { background: #43e97b; color: #1a1a2e; }
+        .tooltip .source.competitor { background: #e74c3c; color: #fff; }
+        .tooltip .source.shared { background: #f39c12; color: #1a1a2e; }
+        .tooltip .metric-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 4px;
+            color: #aaa;
+            font-size: 0.75rem;
+        }
+        .tooltip .metric-row span { color: #fff; font-weight: 500; }
+
+        /* Loading */
+        .loading-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            z-index: 50;
+        }
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            border-top-color: #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .loading-text { margin-top: 12px; color: #888; font-size: 0.9rem; }
+
+        /* Server status */
+        .server-status {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.75rem;
+            padding: 8px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 6px;
+            margin-bottom: 12px;
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+        .status-dot.online { background: #43e97b; }
+        .status-dot.offline { background: #e74c3c; }
+
+        /* Empty state */
+        .empty-state {
+            text-align: center;
+            padding: 30px 15px;
+            color: #666;
+        }
+        .empty-state .icon {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            opacity: 0.5;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.2); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.3); }
+
+        /* Responsive */
+        @media (max-width: 1400px) {
+            .main-layout { grid-template-columns: 280px 1fr 380px; }
+        }
+        @media (max-width: 1100px) {
+            .main-layout { grid-template-columns: 1fr; }
+            .chart-container { min-height: 400px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container" style="margin-bottom: 0;">
+        <div class="nav-bar">
+            <a href="index.html" class="nav-home">Topic Map</a>
+            <span class="nav-separator">|</span>
+            <a href="topic-map-keywords-multilevel.html">Clustering Multinivel</a>
+            <a href="content-gap-analysis-v2.html" class="active">Content Gap V2</a>
+        </div>
+    </div>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        const API_URL = 'http://localhost:5000';
+
+        const COLORS = {
+            own: '#667eea',
+            competitor: '#e74c3c',
+            shared: '#f39c12',
+            ownExclusive: '#43e97b',
+            cluster: '#9b59b6'
+        };
+
+        const INTENT_COLORS = {
+            informational: '#3498db',
+            commercial: '#9b59b6',
+            transactional: '#e74c3c',
+            navigational: '#f39c12'
+        };
+
+        // Main App
+        function App() {
+            const [ownFile, setOwnFile] = useState(null);
+            const [competitorFiles, setCompetitorFiles] = useState([]);
+            const [loading, setLoading] = useState(false);
+            const [loadingText, setLoadingText] = useState('');
+            const [serverOnline, setServerOnline] = useState(false);
+            const [results, setResults] = useState(null);
+            const [activeTab, setActiveTab] = useState('clusters');
+            const [expandedCluster, setExpandedCluster] = useState(null);
+            const [visibleLayers, setVisibleLayers] = useState({ own: true, competitor: true, shared: true });
+            const [filters, setFilters] = useState({
+                minScore: 0,
+                intents: ['informational', 'commercial', 'transactional', 'navigational'],
+                minVolume: 0
+            });
+            const [settings, setSettings] = useState({
+                keywordColumn: 'Keyword',
+                similarityThreshold: 0.7,
+                numClusters: 10,
+                useLlmNames: false,
+                metricColumns: ['Volume', 'Clicks', 'Impressions', 'Position', 'KD']
+            });
+            const [topicAuthorityLoading, setTopicAuthorityLoading] = useState(false);
+            const [topicAuthorityResults, setTopicAuthorityResults] = useState(null);
+            const [semanticFilterStack, setSemanticFilterStack] = useState([]); // Array de búsquedas acumuladas
+
+            // Check server
+            useEffect(() => {
+                const checkServer = async () => {
+                    try {
+                        const response = await fetch(`${API_URL}/health`);
+                        setServerOnline(response.ok);
+                    } catch { setServerOnline(false); }
+                };
+                checkServer();
+                const interval = setInterval(checkServer, 10000);
+                return () => clearInterval(interval);
+            }, []);
+
+            // Handle own file
+            const handleOwnFile = (e) => {
+                const file = e.target.files[0];
+                if (file) setOwnFile(file);
+            };
+
+            // Handle competitor files
+            const handleAddCompetitor = (e) => {
+                const files = Array.from(e.target.files);
+                if (files.length > 0) {
+                    setCompetitorFiles(prev => [...prev, ...files]);
+                }
+                e.target.value = '';
+            };
+
+            const removeCompetitor = (index) => {
+                setCompetitorFiles(prev => prev.filter((_, i) => i !== index));
+            };
+
+            // Analyze
+            const analyzeGaps = async () => {
+                if (!ownFile || competitorFiles.length === 0) {
+                    alert('Sube tu archivo y al menos un competidor');
+                    return;
+                }
+
+                setLoading(true);
+                setLoadingText('Preparando archivos...');
+
+                try {
+                    const formData = new FormData();
+                    formData.append('own_file', ownFile);
+                    competitorFiles.forEach(f => formData.append('competitor_files', f));
+                    formData.append('keyword_column', settings.keywordColumn);
+                    formData.append('similarity_threshold', settings.similarityThreshold);
+                    formData.append('num_clusters', settings.numClusters);
+                    formData.append('use_llm_names', settings.useLlmNames);
+                    formData.append('metric_columns', JSON.stringify(settings.metricColumns));
+                    formData.append('extract_url_content', settings.extractUrlContent ? 'true' : 'false');
+
+                    setLoadingText(settings.extractUrlContent ? 'Extrayendo contenido URLs y vectorizando...' : 'Vectorizando keywords...');
+
+                    const response = await fetch(`${API_URL}/analyze_content_gaps_v2`, {
+                        method: 'POST',
+                        body: formData
+                    });
+
+                    if (!response.ok) {
+                        const error = await response.json();
+                        throw new Error(error.error || 'Error en el servidor');
+                    }
+
+                    setLoadingText('Procesando resultados...');
+                    const data = await response.json();
+                    setResults(data);
+                    setActiveTab('clusters');
+                } catch (error) {
+                    alert('Error: ' + error.message);
+                } finally {
+                    setLoading(false);
+                    setLoadingText('');
+                }
+            };
+
+            // Filter gaps
+            const filteredGaps = useMemo(() => {
+                if (!results) return [];
+                return results.gaps.filter(gap => {
+                    if (gap.opportunity_score < filters.minScore) return false;
+                    if (!filters.intents.includes(gap.intent_type)) return false;
+                    const vol = gap.Volume || gap.Volumen || 0;
+                    if (vol < filters.minVolume) return false;
+                    return true;
+                });
+            }, [results, filters]);
+
+            // Filter clusters
+            const filteredClusters = useMemo(() => {
+                if (!results) return [];
+                return results.gaps_clusters.filter(cluster => {
+                    if (cluster.avg_opportunity_score < filters.minScore) return false;
+                    if (!filters.intents.includes(cluster.dominant_intent)) return false;
+                    return true;
+                });
+            }, [results, filters]);
+
+            // Toggle intent filter
+            const toggleIntent = (intent) => {
+                setFilters(prev => ({
+                    ...prev,
+                    intents: prev.intents.includes(intent)
+                        ? prev.intents.filter(i => i !== intent)
+                        : [...prev.intents, intent]
+                }));
+            };
+
+            // Export
+            const exportToExcel = () => {
+                if (!results) return;
+
+                const wb = XLSX.utils.book_new();
+
+                // Gaps sheet
+                if (filteredGaps.length > 0) {
+                    const gapsData = filteredGaps.map(g => ({
+                        'Keyword': g.keyword,
+                        'Score': g.opportunity_score,
+                        'Intención': g.intent_type,
+                        'Competidores': g.competitors.join(', '),
+                        'Similar Propio': g.similar_own_keyword || '',
+                        'Similitud': g.similarity ? (g.similarity * 100).toFixed(1) + '%' : '',
+                        'Cluster ID': g.cluster_id,
+                        ...Object.fromEntries(settings.metricColumns.map(c => [c, g[c] || '']))
+                    }));
+                    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(gapsData), 'Gaps');
+                }
+
+                // Clusters sheet
+                if (filteredClusters.length > 0) {
+                    const clustersData = filteredClusters.map(c => ({
+                        'Cluster': c.cluster_name,
+                        'Keywords': c.keywords_count,
+                        'Volumen Total': c.total_volume,
+                        'Score Promedio': c.avg_opportunity_score,
+                        'KD Promedio': c.avg_kd,
+                        'Intención': c.dominant_intent,
+                        'Top Keywords': c.top_keywords.join(', ')
+                    }));
+                    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(clustersData), 'Clusters');
+                }
+
+                // Opportunities
+                if (results.opportunities.length > 0) {
+                    const oppData = results.opportunities.map(o => ({
+                        'Keyword': o.keyword,
+                        'Intención': o.intent_type,
+                        ...Object.fromEntries(settings.metricColumns.map(c => [c, o[c] || '']))
+                    }));
+                    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(oppData), 'Fortalezas');
+                }
+
+                XLSX.writeFile(wb, 'content_gap_analysis_v2.xlsx');
+            };
+
+            // Export Topic Authority Report
+            const exportTopicAuthorityReport = () => {
+                if (!topicAuthorityResults) return;
+
+                const wb = XLSX.utils.book_new();
+
+                // Resumen por topic
+                const summaryData = topicAuthorityResults.topic_reports.map(report => ({
+                    'Topic': report.topic,
+                    'URLs Totales': report.total_urls,
+                    'URLs Propias': report.own_urls_count,
+                    'URLs Competidores': report.competitor_urls_count,
+                    'Cobertura': `${(report.coverage_percentage || 0).toFixed(1)}%`,
+                    'Clusters Contenido': report.content_clusters?.length || 0,
+                    'Volumen Total': report.total_volume,
+                    'Keywords Relacionados': report.total_keywords,
+                    'Recomendación': report.recommendation
+                }));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryData), 'Resumen Topics');
+
+                // Clusters de contenido a crear
+                const clustersData = [];
+                topicAuthorityResults.topic_reports.forEach(report => {
+                    if (report.content_clusters) {
+                        report.content_clusters.forEach((cluster, idx) => {
+                            clustersData.push({
+                                'Topic Principal': report.topic,
+                                'Cluster #': idx + 1,
+                                'Nombre Cluster': cluster.name,
+                                'Prioridad': cluster.priority === 'high' ? 'ALTA' : cluster.priority === 'medium' ? 'MEDIA' : 'BAJA',
+                                'Volumen Total': cluster.total_volume,
+                                'URLs Referencia': cluster.urls_count,
+                                'Títulos Sugeridos': cluster.suggested_titles?.join(' | ') || '',
+                                'Estructura H2': cluster.suggested_h2s?.join(' | ') || '',
+                                'Keywords': cluster.keywords?.join(', ') || '',
+                                'URLs Competidores': cluster.competitor_urls?.map(u => u.url).join(' | ') || ''
+                            });
+                        });
+                    }
+                });
+                if (clustersData.length > 0) {
+                    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(clustersData), 'Contenidos a Crear');
+                }
+
+                // URLs propias por topic
+                const ownUrlsData = [];
+                topicAuthorityResults.topic_reports.forEach(report => {
+                    report.own_urls?.forEach(url => {
+                        ownUrlsData.push({
+                            'Topic': report.topic,
+                            'URL': url.url,
+                            'Título': url.title,
+                            'H1': url.h1,
+                            'Keywords Count': url.keywords_count,
+                            'Volumen': url.total_volume,
+                            'Similitud': `${(url.similarity * 100).toFixed(1)}%`
+                        });
+                    });
+                });
+                if (ownUrlsData.length > 0) {
+                    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ownUrlsData), 'URLs Propias');
+                }
+
+                // URLs competidores por topic
+                const compUrlsData = [];
+                topicAuthorityResults.topic_reports.forEach(report => {
+                    report.competitor_urls?.forEach(url => {
+                        compUrlsData.push({
+                            'Topic': report.topic,
+                            'URL': url.url,
+                            'Título': url.title,
+                            'H1': url.h1,
+                            'Competidor': url.competitor_name,
+                            'Keywords Count': url.keywords_count,
+                            'Volumen': url.total_volume,
+                            'Similitud': `${(url.similarity * 100).toFixed(1)}%`,
+                            'H2s': url.h2s?.join(' | ') || ''
+                        });
+                    });
+                });
+                if (compUrlsData.length > 0) {
+                    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(compUrlsData), 'URLs Competidores');
+                }
+
+                // Keywords relacionados por topic
+                const keywordsData = [];
+                topicAuthorityResults.topic_reports.forEach(report => {
+                    report.all_keywords?.forEach(kw => {
+                        keywordsData.push({
+                            'Topic': report.topic,
+                            'Keyword': kw
+                        });
+                    });
+                });
+                if (keywordsData.length > 0) {
+                    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(keywordsData), 'Keywords');
+                }
+
+                XLSX.writeFile(wb, 'topic_authority_report.xlsx');
+            };
+
+            return (
+                <div className="container">
+                    <header>
+                        <h1>Content Gap Analysis <span className="version-badge">V2.0</span></h1>
+                        <p>Multi-competidor con clustering, scoring e intención de búsqueda</p>
+                    </header>
+
+                    {/* Dashboard Stats */}
+                    {results && (
+                        <div className="dashboard-stats">
+                            <div className="stat-card gaps">
+                                <div className="value">{results.summary.total_gaps}</div>
+                                <div className="label">Gaps Totales</div>
+                            </div>
+                            <div className="stat-card clusters">
+                                <div className="value">{results.summary.total_clusters}</div>
+                                <div className="label">Clusters</div>
+                            </div>
+                            <div className="stat-card opportunities">
+                                <div className="value">{results.summary.total_opportunities}</div>
+                                <div className="label">Fortalezas</div>
+                            </div>
+                            <div className="stat-card score">
+                                <div className="value">{results.summary.avg_opportunity_score}</div>
+                                <div className="label">Score Promedio</div>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="main-layout">
+                        {/* Left Panel */}
+                        <div className="panel">
+                            <div className="server-status">
+                                <div className={`status-dot ${serverOnline ? 'online' : 'offline'}`}></div>
+                                <span>Servidor {serverOnline ? 'conectado' : 'desconectado'}</span>
+                            </div>
+
+                            <h2>📁 Archivos</h2>
+
+                            {/* Own file */}
+                            <div className="upload-section">
+                                <h3>Tu Sitio</h3>
+                                <div className={`upload-zone own-upload ${ownFile ? 'has-file' : ''}`}>
+                                    <input type="file" accept=".xlsx,.xls,.csv" onChange={handleOwnFile} />
+                                    <span className="icon">{ownFile ? '✅' : '📊'}</span>
+                                    <div className="upload-text">{ownFile ? ownFile.name : 'Click para subir'}</div>
+                                </div>
+                            </div>
+
+                            {/* Competitor files */}
+                            <div className="upload-section">
+                                <h3>Competidores ({competitorFiles.length})</h3>
+                                {competitorFiles.length > 0 && (
+                                    <div className="competitor-files-list">
+                                        {competitorFiles.map((f, i) => (
+                                            <div key={i} className="competitor-file-item">
+                                                <span className="name">{f.name}</span>
+                                                <button className="remove-btn" onClick={() => removeCompetitor(i)}>×</button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                                <div className="add-competitor-zone">
+                                    <input type="file" accept=".xlsx,.xls,.csv" multiple onChange={handleAddCompetitor} style={{position:'absolute',top:0,left:0,width:'100%',height:'100%',opacity:0,cursor:'pointer'}} />
+                                    <span style={{color:'#e74c3c'}}>+ Añadir competidor(es)</span>
+                                </div>
+                            </div>
+
+                            {/* Settings */}
+                            <div className="form-group">
+                                <label>Columna de Keywords</label>
+                                <input
+                                    type="text"
+                                    value={settings.keywordColumn}
+                                    onChange={(e) => setSettings({...settings, keywordColumn: e.target.value})}
+                                />
+                            </div>
+
+                            <div className="form-row">
+                                <div className="form-group">
+                                    <label>Similitud: {(settings.similarityThreshold * 100).toFixed(0)}%</label>
+                                    <input
+                                        type="range"
+                                        min="0.5" max="0.95" step="0.05"
+                                        value={settings.similarityThreshold}
+                                        onChange={(e) => setSettings({...settings, similarityThreshold: parseFloat(e.target.value)})}
+                                    />
+                                </div>
+                                <div className="form-group">
+                                    <label>Clusters: {settings.numClusters}</label>
+                                    <input
+                                        type="range"
+                                        min="3" max="20" step="1"
+                                        value={settings.numClusters}
+                                        onChange={(e) => setSettings({...settings, numClusters: parseInt(e.target.value)})}
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Checkbox para extracción de contenido URL */}
+                            <div className="form-group" style={{
+                                marginBottom: '12px',
+                                padding: '10px',
+                                background: 'rgba(52,152,219,0.15)',
+                                borderRadius: '8px',
+                                borderLeft: '3px solid #3498db'
+                            }}>
+                                <label style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                    cursor: 'pointer',
+                                    color: '#3498db',
+                                    fontSize: '0.85rem',
+                                    fontWeight: '500'
+                                }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={settings.extractUrlContent || false}
+                                        onChange={(e) => setSettings({...settings, extractUrlContent: e.target.checked})}
+                                        style={{
+                                            width: '16px',
+                                            height: '16px',
+                                            cursor: 'pointer'
+                                        }}
+                                    />
+                                    🌐 Extraer contenido de URLs
+                                </label>
+                                <p style={{
+                                    fontSize: '0.7rem',
+                                    color: '#888',
+                                    marginTop: '5px',
+                                    marginLeft: '24px'
+                                }}>
+                                    Enriquece embeddings con título, descripción y H1/H2 de las URLs (más preciso pero más lento)
+                                </p>
+                            </div>
+
+                            <button
+                                className="btn btn-primary"
+                                onClick={analyzeGaps}
+                                disabled={!ownFile || competitorFiles.length === 0 || loading || !serverOnline}
+                            >
+                                {loading ? 'Analizando...' : '🔍 Analizar Gaps V2'}
+                            </button>
+
+                            {results && (
+                                <button className="btn btn-export" onClick={exportToExcel}>
+                                    📥 Exportar Excel
+                                </button>
+                            )}
+
+                            {/* Semantic Topic Filter Section */}
+                            {results && (
+                                <SemanticTopicFilter
+                                    results={results}
+                                    serverOnline={serverOnline}
+                                    stack={semanticFilterStack}
+                                    onAddToStack={(newResult) => setSemanticFilterStack(prev => [...prev, {...newResult, id: Date.now()}])}
+                                    onClearStack={() => setSemanticFilterStack([])}
+                                    onRemoveFromStack={(id) => setSemanticFilterStack(prev => prev.filter(s => s.id !== id))}
+                                />
+                            )}
+
+                            {/* Competitors Summary */}
+                            {results && results.competitors_summary && (
+                                <div style={{marginTop: '15px', padding: '10px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px'}}>
+                                    <h3 style={{fontSize: '0.85rem', marginBottom: '8px', color: '#ccc'}}>Resumen Competidores</h3>
+                                    {results.competitors_summary.map((comp, i) => (
+                                        <div key={i} style={{fontSize: '0.75rem', marginBottom: '5px', color: '#888'}}>
+                                            <span style={{color: '#e74c3c'}}>{comp.name}</span>: {comp.gaps_from_this} gaps, {comp.shared_with_this} compartidas
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Center Panel - Chart */}
+                        <div className="panel">
+                            <h2>🗺️ Mapa Semántico</h2>
+                            <div className="chart-container">
+                                {loading && (
+                                    <div className="loading-overlay">
+                                        <div className="spinner"></div>
+                                        <div className="loading-text">{loadingText}</div>
+                                    </div>
+                                )}
+                                {results ? (
+                                    <GapChart
+                                        results={results}
+                                        visibleLayers={visibleLayers}
+                                        onToggleLayer={(l) => setVisibleLayers(prev => ({...prev, [l]: !prev[l]}))}
+                                        filteredGaps={filteredGaps}
+                                    />
+                                ) : (
+                                    <div className="empty-state">
+                                        <div className="icon">🔍</div>
+                                        <p>Sube archivos y ejecuta el análisis</p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Right Panel - Results */}
+                        <div className="panel">
+                            <h2>📊 Resultados</h2>
+
+                            {results && (
+                                <>
+                                    {/* Filters */}
+                                    <div className="filters-panel">
+                                        <h3>Filtros</h3>
+                                        <div className="form-group" style={{marginBottom: '8px'}}>
+                                            <label>Score mínimo: {filters.minScore}</label>
+                                            <input
+                                                type="range"
+                                                min="0" max="90" step="5"
+                                                value={filters.minScore}
+                                                onChange={(e) => setFilters({...filters, minScore: parseInt(e.target.value)})}
+                                            />
+                                        </div>
+                                        <div className="filter-row">
+                                            {['informational', 'commercial', 'transactional', 'navigational'].map(intent => (
+                                                <div
+                                                    key={intent}
+                                                    className={`filter-chip intent-${intent} ${filters.intents.includes(intent) ? 'active' : ''}`}
+                                                    onClick={() => toggleIntent(intent)}
+                                                >
+                                                    {intent.charAt(0).toUpperCase() + intent.slice(1, 4)}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {/* Tabs */}
+                                    <div className="tabs">
+                                        <button className={`tab ${activeTab === 'clusters' ? 'active' : ''}`} onClick={() => setActiveTab('clusters')}>
+                                            <span className="count">{filteredClusters.length}</span>
+                                            Clusters
+                                        </button>
+                                        <button className={`tab ${activeTab === 'gaps' ? 'active' : ''}`} onClick={() => setActiveTab('gaps')}>
+                                            <span className="count">{filteredGaps.length}</span>
+                                            Gaps
+                                        </button>
+                                        <button className={`tab ${activeTab === 'opportunities' ? 'active' : ''}`} onClick={() => setActiveTab('opportunities')}>
+                                            <span className="count">{results.opportunities.length}</span>
+                                            Fortalezas
+                                        </button>
+                                        {topicAuthorityResults && (
+                                            <button className={`tab ${activeTab === 'topicAuthority' ? 'active' : ''}`} onClick={() => setActiveTab('topicAuthority')} style={{background: activeTab === 'topicAuthority' ? 'linear-gradient(135deg, #f39c12, #e67e22)' : ''}}>
+                                                <span className="count">{topicAuthorityResults.topic_reports?.length || 0}</span>
+                                                Authority
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    {/* Content based on tab */}
+                                    {activeTab === 'clusters' && (
+                                        <ClustersView
+                                            clusters={filteredClusters}
+                                            expandedCluster={expandedCluster}
+                                            onToggleCluster={(id) => setExpandedCluster(expandedCluster === id ? null : id)}
+                                            gaps={results.gaps}
+                                        />
+                                    )}
+
+                                    {activeTab === 'gaps' && (
+                                        <KeywordList keywords={filteredGaps} type="gaps" metricColumns={settings.metricColumns} />
+                                    )}
+
+                                    {activeTab === 'opportunities' && (
+                                        <KeywordList keywords={results.opportunities} type="opportunities" metricColumns={settings.metricColumns} />
+                                    )}
+
+                                    {activeTab === 'topicAuthority' && topicAuthorityResults && (
+                                        <TopicAuthorityReport
+                                            data={topicAuthorityResults}
+                                            onExport={exportTopicAuthorityReport}
+                                        />
+                                    )}
+                                </>
+                            )}
+
+                            {!results && (
+                                <div className="empty-state">
+                                    <div className="icon">📊</div>
+                                    <p>Los resultados aparecerán aquí</p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Detailed Semantic Filter Results Panel - Full Width Below */}
+                    {semanticFilterStack.length > 0 && (
+                        <SemanticResultsStackedPanel
+                            stack={semanticFilterStack}
+                            onRemoveFromStack={(id) => setSemanticFilterStack(prev => prev.filter(s => s.id !== id))}
+                            onClearStack={() => setSemanticFilterStack([])}
+                        />
+                    )}
+                </div>
+            );
+        }
+
+        // Clusters View Component
+        function ClustersView({ clusters, expandedCluster, onToggleCluster, gaps }) {
+            return (
+                <div className="clusters-grid">
+                    {clusters.map(cluster => {
+                        const isExpanded = expandedCluster === cluster.cluster_id;
+                        const clusterGaps = gaps.filter(g => g.cluster_id === cluster.cluster_id);
+
+                        // Calcular métricas adicionales
+                        const avgPosition = clusterGaps.length > 0
+                            ? clusterGaps.reduce((sum, g) => sum + (g.Position || 0), 0) / clusterGaps.filter(g => g.Position).length
+                            : 0;
+                        const totalClicks = clusterGaps.reduce((sum, g) => sum + (g.Clicks || 0), 0);
+                        const intentBreakdown = {};
+                        clusterGaps.forEach(g => {
+                            if (g.intent_type) {
+                                intentBreakdown[g.intent_type] = (intentBreakdown[g.intent_type] || 0) + 1;
+                            }
+                        });
+
+                        return (
+                            <div
+                                key={cluster.cluster_id}
+                                className={`cluster-card ${isExpanded ? 'expanded' : ''}`}
+                                onClick={() => onToggleCluster(cluster.cluster_id)}
+                            >
+                                <div className="cluster-header">
+                                    <span className="cluster-name">{cluster.cluster_name}</span>
+                                    <span className="cluster-score">{cluster.avg_opportunity_score}</span>
+                                </div>
+
+                                {/* Métricas principales */}
+                                <div className="cluster-meta">
+                                    <span>{cluster.keywords_count}</span> keywords ·
+                                    Vol: <span>{cluster.total_volume.toLocaleString()}</span> ·
+                                    KD: <span>{cluster.avg_kd.toFixed(0)}%</span>
+                                    {avgPosition > 0 && <> · Pos: <span>{avgPosition.toFixed(1)}</span></>}
+                                </div>
+
+                                {/* Métricas secundarias */}
+                                <div style={{
+                                    display: 'flex',
+                                    gap: '8px',
+                                    flexWrap: 'wrap',
+                                    marginTop: '6px',
+                                    marginBottom: '6px'
+                                }}>
+                                    <span className={`cluster-intent ${cluster.dominant_intent}`}>
+                                        {cluster.dominant_intent}
+                                    </span>
+                                    {totalClicks > 0 && (
+                                        <span style={{
+                                            padding: '2px 6px',
+                                            borderRadius: '8px',
+                                            fontSize: '0.65rem',
+                                            background: 'rgba(52,152,219,0.2)',
+                                            color: '#3498db'
+                                        }}>
+                                            {totalClicks.toLocaleString()} clicks
+                                        </span>
+                                    )}
+                                </div>
+
+                                {/* Top competidores */}
+                                {cluster.top_competitors && cluster.top_competitors.length > 0 && (
+                                    <div style={{
+                                        fontSize: '0.7rem',
+                                        color: '#e74c3c',
+                                        marginTop: '4px',
+                                        padding: '4px 6px',
+                                        background: 'rgba(231,76,60,0.1)',
+                                        borderRadius: '4px'
+                                    }}>
+                                        <strong>Competidores:</strong> {cluster.top_competitors.map(c => `${c.name} (${c.count})`).join(', ')}
+                                    </div>
+                                )}
+
+                                {isExpanded && (
+                                    <div className="cluster-keywords">
+                                        {/* Distribución de intenciones */}
+                                        {Object.keys(intentBreakdown).length > 1 && (
+                                            <div style={{
+                                                display: 'flex',
+                                                gap: '4px',
+                                                flexWrap: 'wrap',
+                                                marginBottom: '8px',
+                                                paddingBottom: '8px',
+                                                borderBottom: '1px solid rgba(255,255,255,0.1)'
+                                            }}>
+                                                {Object.entries(intentBreakdown).map(([intent, count]) => (
+                                                    <span key={intent} style={{
+                                                        padding: '2px 6px',
+                                                        borderRadius: '8px',
+                                                        fontSize: '0.6rem',
+                                                        background: `${INTENT_COLORS[intent]}30`,
+                                                        color: INTENT_COLORS[intent]
+                                                    }}>
+                                                        {intent.slice(0,4)}: {count}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        {/* Keywords del cluster con info detallada */}
+                                        {clusterGaps.slice(0, 15).map((gap, i) => (
+                                            <div key={i} className="cluster-keyword-item" style={{
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                gap: '3px',
+                                                padding: '8px',
+                                                marginBottom: '6px'
+                                            }}>
+                                                <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
+                                                    <span className="kw" style={{fontWeight: '500'}}>{gap.keyword}</span>
+                                                    <span className="score-badge">{gap.opportunity_score}</span>
+                                                </div>
+                                                <div style={{
+                                                    display: 'flex',
+                                                    gap: '8px',
+                                                    flexWrap: 'wrap',
+                                                    fontSize: '0.65rem',
+                                                    color: '#888'
+                                                }}>
+                                                    {gap.Volume && <span>Vol: <span style={{color: '#3498db'}}>{gap.Volume.toLocaleString()}</span></span>}
+                                                    {gap.Position && <span>Pos: <span style={{color: gap.Position <= 10 ? '#27ae60' : gap.Position <= 20 ? '#f39c12' : '#e74c3c'}}>{gap.Position}</span></span>}
+                                                    {gap.KD && <span>KD: <span style={{color: '#9b59b6'}}>{gap.KD}%</span></span>}
+                                                    {gap.Clicks && <span>Clicks: <span style={{color: '#1abc9c'}}>{gap.Clicks.toLocaleString()}</span></span>}
+                                                    {gap.intent_type && (
+                                                        <span style={{
+                                                            padding: '1px 4px',
+                                                            borderRadius: '4px',
+                                                            background: `${INTENT_COLORS[gap.intent_type]}30`,
+                                                            color: INTENT_COLORS[gap.intent_type]
+                                                        }}>
+                                                            {gap.intent_type.slice(0,4)}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                {/* Similar keyword propio */}
+                                                {gap.similar_own_keyword && (
+                                                    <div style={{
+                                                        fontSize: '0.6rem',
+                                                        color: '#27ae60',
+                                                        marginTop: '2px'
+                                                    }}>
+                                                        Similar a: "{gap.similar_own_keyword}" ({(gap.similarity * 100).toFixed(0)}%)
+                                                    </div>
+                                                )}
+                                                {/* Competidores */}
+                                                {gap.competitors && gap.competitors.length > 0 && (
+                                                    <div style={{
+                                                        fontSize: '0.6rem',
+                                                        color: '#e74c3c',
+                                                        marginTop: '2px'
+                                                    }}>
+                                                        En: {gap.competitors.join(', ')}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ))}
+                                        {clusterGaps.length > 15 && (
+                                            <div style={{fontSize: '0.7rem', color: '#888', textAlign: 'center', marginTop: '5px'}}>
+                                                +{clusterGaps.length - 15} más
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            );
+        }
+
+        // Keyword List Component
+        function KeywordList({ keywords, type, metricColumns }) {
+            if (!keywords || keywords.length === 0) {
+                return <div className="empty-state"><div className="icon">📝</div><p>No hay keywords</p></div>;
+            }
+
+            return (
+                <div className="keyword-list">
+                    {keywords.slice(0, 150).map((kw, i) => (
+                        <div key={i} className={`keyword-item ${type === 'gaps' ? 'gap' : 'opportunity'}`}>
+                            {/* Header con keyword y score */}
+                            <div className="keyword-header">
+                                <span className="keyword-text">{kw.keyword}</span>
+                                {kw.opportunity_score && (
+                                    <span className="score-badge">{kw.opportunity_score}</span>
+                                )}
+                            </div>
+
+                            {/* Métricas principales */}
+                            <div className="metrics" style={{marginTop: '6px'}}>
+                                {kw.intent_type && (
+                                    <span className="intent-badge" style={{background: `${INTENT_COLORS[kw.intent_type]}30`, color: INTENT_COLORS[kw.intent_type]}}>
+                                        {kw.intent_type}
+                                    </span>
+                                )}
+                                {kw.Volume !== undefined && kw.Volume !== null && (
+                                    <span className="metric">Vol: <span style={{color: '#3498db'}}>{kw.Volume.toLocaleString()}</span></span>
+                                )}
+                                {kw.Position !== undefined && kw.Position !== null && (
+                                    <span className="metric">Pos: <span style={{
+                                        color: kw.Position <= 3 ? '#27ae60' : kw.Position <= 10 ? '#f1c40f' : kw.Position <= 20 ? '#e67e22' : '#e74c3c'
+                                    }}>{kw.Position}</span></span>
+                                )}
+                                {kw.KD !== undefined && kw.KD !== null && (
+                                    <span className="metric">KD: <span style={{color: '#9b59b6'}}>{kw.KD}%</span></span>
+                                )}
+                                {kw.Clicks !== undefined && kw.Clicks !== null && kw.Clicks > 0 && (
+                                    <span className="metric">Clicks: <span style={{color: '#1abc9c'}}>{kw.Clicks.toLocaleString()}</span></span>
+                                )}
+                                {kw.Impressions !== undefined && kw.Impressions !== null && kw.Impressions > 0 && (
+                                    <span className="metric">Impr: <span style={{color: '#95a5a6'}}>{kw.Impressions.toLocaleString()}</span></span>
+                                )}
+                                {kw.CPC !== undefined && kw.CPC !== null && kw.CPC > 0 && (
+                                    <span className="metric">CPC: <span style={{color: '#27ae60'}}>${kw.CPC.toFixed(2)}</span></span>
+                                )}
+                                {/* Otras métricas dinámicas */}
+                                {metricColumns.filter(col => !['Volume', 'Position', 'KD', 'Clicks', 'Impressions', 'CPC'].includes(col)).map(col => {
+                                    const val = kw[col];
+                                    if (val !== undefined && val !== null) {
+                                        return <span key={col} className="metric">{col}: <span>{typeof val === 'number' ? val.toLocaleString() : val}</span></span>;
+                                    }
+                                    return null;
+                                })}
+                            </div>
+
+                            {/* Similitud con keyword propio */}
+                            {kw.similar_own_keyword && (
+                                <div style={{
+                                    marginTop: '6px',
+                                    padding: '4px 8px',
+                                    background: 'rgba(39,174,96,0.1)',
+                                    borderRadius: '4px',
+                                    fontSize: '0.7rem',
+                                    color: '#27ae60'
+                                }}>
+                                    <strong>Similar a:</strong> "{kw.similar_own_keyword}"
+                                    <span style={{
+                                        marginLeft: '6px',
+                                        padding: '1px 5px',
+                                        background: 'rgba(39,174,96,0.3)',
+                                        borderRadius: '8px',
+                                        fontWeight: '600'
+                                    }}>
+                                        {(kw.similarity * 100).toFixed(0)}%
+                                    </span>
+                                </div>
+                            )}
+
+                            {/* Competidores */}
+                            {kw.competitors && kw.competitors.length > 0 && (
+                                <div className="competitors-list" style={{
+                                    marginTop: '6px',
+                                    padding: '4px 8px',
+                                    background: 'rgba(231,76,60,0.1)',
+                                    borderRadius: '4px',
+                                    fontSize: '0.7rem'
+                                }}>
+                                    <strong>En {kw.competitors.length} competidor{kw.competitors.length > 1 ? 'es' : ''}:</strong> {kw.competitors.join(', ')}
+                                </div>
+                            )}
+
+                            {/* URL si existe */}
+                            {kw.URL && (
+                                <div style={{
+                                    marginTop: '4px',
+                                    fontSize: '0.65rem',
+                                    color: '#3498db'
+                                }}>
+                                    <a href={kw.URL} target="_blank" rel="noopener noreferrer" style={{
+                                        color: '#3498db',
+                                        textDecoration: 'none'
+                                    }}>
+                                        {kw.URL.replace(/^https?:\/\/(www\.)?/, '').substring(0, 50)}...
+                                    </a>
+                                </div>
+                            )}
+
+                            {/* Confianza de intención */}
+                            {kw.intent_confidence && kw.intent_confidence > 0.7 && (
+                                <div style={{
+                                    marginTop: '4px',
+                                    fontSize: '0.6rem',
+                                    color: '#888'
+                                }}>
+                                    Confianza intención: {(kw.intent_confidence * 100).toFixed(0)}%
+                                </div>
+                            )}
+                        </div>
+                    ))}
+                    {keywords.length > 150 && (
+                        <div style={{textAlign: 'center', padding: '10px', color: '#888', fontSize: '0.8rem'}}>
+                            Mostrando 150 de {keywords.length}. Exporta para ver todos.
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        // Semantic Topic Filter Component with Stack support
+        function SemanticTopicFilter({ results, serverOnline, stack, onAddToStack, onClearStack, onRemoveFromStack }) {
+            const [query, setQuery] = useState('');
+            const [threshold, setThreshold] = useState(0.5);
+            const [loading, setLoading] = useState(false);
+
+            // Colores para cada búsqueda en el stack
+            const STACK_COLORS = ['#9b59b6', '#3498db', '#e74c3c', '#27ae60', '#f39c12', '#1abc9c', '#e91e63', '#00bcd4'];
+
+            const searchSemantic = async () => {
+                if (!query.trim()) {
+                    alert('Escribe una palabra clave o frase para buscar');
+                    return;
+                }
+
+                // Verificar si ya existe esta query en el stack
+                if (stack.some(s => s.query.toLowerCase() === query.trim().toLowerCase())) {
+                    alert('Esta búsqueda ya está en el stack');
+                    return;
+                }
+
+                setLoading(true);
+                try {
+                    const response = await fetch(`${API_URL}/semantic_filter`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            query: query.trim(),
+                            threshold: threshold
+                        })
+                    });
+
+                    if (!response.ok) {
+                        const error = await response.json();
+                        throw new Error(error.error || 'Error en búsqueda semántica');
+                    }
+
+                    const data = await response.json();
+                    // Añadir color al resultado
+                    data.color = STACK_COLORS[stack.length % STACK_COLORS.length];
+                    onAddToStack(data);
+                    setQuery(''); // Limpiar para siguiente búsqueda
+                } catch (error) {
+                    alert('Error: ' + error.message);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const handleKeyPress = (e) => {
+                if (e.key === 'Enter') searchSemantic();
+            };
+
+            return (
+                <div className="upload-section" style={{marginTop: '15px', borderLeft: '3px solid #9b59b6'}}>
+                    <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px'}}>
+                        <h3 style={{color: '#9b59b6', margin: 0}}>🔎 Filtro Semántico</h3>
+                        {stack.length > 0 && (
+                            <span style={{
+                                fontSize: '0.7rem',
+                                background: 'rgba(155,89,182,0.3)',
+                                padding: '3px 8px',
+                                borderRadius: '10px',
+                                color: '#9b59b6'
+                            }}>
+                                {stack.length} búsqueda{stack.length > 1 ? 's' : ''} activa{stack.length > 1 ? 's' : ''}
+                            </span>
+                        )}
+                    </div>
+                    <p style={{fontSize: '0.7rem', color: '#888', marginBottom: '8px'}}>
+                        Busca y acumula múltiples temas para comparar
+                    </p>
+
+                    <div style={{marginBottom: '10px'}}>
+                        <input
+                            type="text"
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            onKeyPress={handleKeyPress}
+                            placeholder="Ej: formación profesional, cursos online..."
+                            style={{
+                                width: '100%',
+                                padding: '10px',
+                                background: 'rgba(0,0,0,0.3)',
+                                border: '1px solid rgba(155,89,182,0.4)',
+                                borderRadius: '6px',
+                                color: '#fff',
+                                fontSize: '0.85rem',
+                                marginBottom: '8px'
+                            }}
+                        />
+
+                        <div style={{display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px'}}>
+                            <label style={{fontSize: '0.75rem', color: '#9b59b6', whiteSpace: 'nowrap'}}>
+                                Similitud: {(threshold * 100).toFixed(0)}%
+                            </label>
+                            <input
+                                type="range"
+                                min="0.2" max="0.9" step="0.05"
+                                value={threshold}
+                                onChange={(e) => setThreshold(parseFloat(e.target.value))}
+                                style={{flex: 1}}
+                            />
+                        </div>
+
+                        <div style={{display: 'flex', gap: '8px'}}>
+                            <button
+                                onClick={searchSemantic}
+                                disabled={loading || !serverOnline || !query.trim()}
+                                style={{
+                                    flex: 1,
+                                    padding: '10px',
+                                    background: loading || !serverOnline || !query.trim()
+                                        ? 'rgba(100,100,100,0.3)'
+                                        : 'linear-gradient(135deg, #9b59b6, #8e44ad)',
+                                    border: 'none',
+                                    borderRadius: '8px',
+                                    color: '#fff',
+                                    fontSize: '0.85rem',
+                                    fontWeight: '600',
+                                    cursor: loading || !serverOnline || !query.trim() ? 'not-allowed' : 'pointer'
+                                }}
+                            >
+                                {loading ? '⏳ Buscando...' : '➕ Añadir al Stack'}
+                            </button>
+                            {stack.length > 0 && (
+                                <button
+                                    onClick={onClearStack}
+                                    style={{
+                                        padding: '10px 15px',
+                                        background: 'rgba(231,76,60,0.3)',
+                                        border: 'none',
+                                        borderRadius: '8px',
+                                        color: '#e74c3c',
+                                        fontSize: '0.85rem',
+                                        fontWeight: '600',
+                                        cursor: 'pointer'
+                                    }}
+                                    title="Limpiar todo el stack"
+                                >
+                                    🗑️
+                                </button>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Stack Summary */}
+                    {stack.length > 0 && (
+                        <div style={{
+                            background: 'rgba(0,0,0,0.2)',
+                            borderRadius: '8px',
+                            padding: '10px',
+                            marginTop: '10px'
+                        }}>
+                            <div style={{fontSize: '0.75rem', color: '#888', marginBottom: '8px'}}>Temas en el stack:</div>
+                            <div style={{display: 'flex', flexWrap: 'wrap', gap: '6px'}}>
+                                {stack.map((item, idx) => (
+                                    <div
+                                        key={item.id}
+                                        style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '6px',
+                                            padding: '4px 10px',
+                                            background: `${item.color}25`,
+                                            border: `1px solid ${item.color}`,
+                                            borderRadius: '15px',
+                                            fontSize: '0.75rem'
+                                        }}
+                                    >
+                                        <span style={{
+                                            width: '8px',
+                                            height: '8px',
+                                            borderRadius: '50%',
+                                            background: item.color
+                                        }}></span>
+                                        <span style={{color: item.color, fontWeight: '500'}}>{item.query}</span>
+                                        <span style={{color: '#888'}}>({item.total_matches})</span>
+                                        <button
+                                            onClick={() => onRemoveFromStack(item.id)}
+                                            style={{
+                                                background: 'none',
+                                                border: 'none',
+                                                color: '#888',
+                                                cursor: 'pointer',
+                                                padding: '0 2px',
+                                                fontSize: '0.8rem',
+                                                lineHeight: 1
+                                            }}
+                                        >
+                                            ×
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {/* Stack Stats */}
+                            <div style={{
+                                display: 'flex',
+                                gap: '15px',
+                                marginTop: '10px',
+                                paddingTop: '10px',
+                                borderTop: '1px solid rgba(255,255,255,0.1)',
+                                fontSize: '0.7rem',
+                                color: '#888'
+                            }}>
+                                <span>Total KWs: <span style={{color: '#9b59b6', fontWeight: '600'}}>
+                                    {stack.reduce((sum, s) => sum + s.total_matches, 0)}
+                                </span></span>
+                                <span>Gaps: <span style={{color: '#e74c3c', fontWeight: '600'}}>
+                                    {stack.reduce((sum, s) => sum + s.gaps_count, 0)}
+                                </span></span>
+                                <span>Vol: <span style={{color: '#3498db', fontWeight: '600'}}>
+                                    {stack.reduce((sum, s) => sum + (s.total_volume || 0), 0).toLocaleString()}
+                                </span></span>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        // Detailed Semantic Results Panel (shown below main panels)
+        function SemanticResultsDetailedPanel({ filterResults, onExport }) {
+            const [sortBy, setSortBy] = useState('similarity');
+            const [sortDir, setSortDir] = useState('desc');
+            const [filterType, setFilterType] = useState('all');
+            const [searchText, setSearchText] = useState('');
+
+            if (!filterResults || !filterResults.results) return null;
+
+            // Filter and sort results
+            let displayResults = [...filterResults.results];
+
+            // Filter by type
+            if (filterType === 'gaps') {
+                displayResults = displayResults.filter(r => r.type === 'gap');
+            } else if (filterType === 'own') {
+                displayResults = displayResults.filter(r => r.type === 'own');
+            }
+
+            // Filter by search text
+            if (searchText.trim()) {
+                const search = searchText.toLowerCase();
+                displayResults = displayResults.filter(r =>
+                    r.keyword.toLowerCase().includes(search) ||
+                    (r.URL && r.URL.toLowerCase().includes(search))
+                );
+            }
+
+            // Sort
+            displayResults.sort((a, b) => {
+                let valA, valB;
+                switch (sortBy) {
+                    case 'similarity':
+                        valA = a.similarity || 0;
+                        valB = b.similarity || 0;
+                        break;
+                    case 'volume':
+                        valA = a.Volume || 0;
+                        valB = b.Volume || 0;
+                        break;
+                    case 'position':
+                        valA = a.Position || 999;
+                        valB = b.Position || 999;
+                        break;
+                    case 'kd':
+                        valA = a.KD || 0;
+                        valB = b.KD || 0;
+                        break;
+                    case 'keyword':
+                        valA = a.keyword || '';
+                        valB = b.keyword || '';
+                        return sortDir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                    default:
+                        valA = a.similarity || 0;
+                        valB = b.similarity || 0;
+                }
+                return sortDir === 'asc' ? valA - valB : valB - valA;
+            });
+
+            const handleSort = (field) => {
+                if (sortBy === field) {
+                    setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
+                } else {
+                    setSortBy(field);
+                    setSortDir('desc');
+                }
+            };
+
+            const getSortIcon = (field) => {
+                if (sortBy !== field) return '↕';
+                return sortDir === 'asc' ? '↑' : '↓';
+            };
+
+            // Calculate stats for filtered results
+            const filteredStats = {
+                total: displayResults.length,
+                gaps: displayResults.filter(r => r.type === 'gap').length,
+                own: displayResults.filter(r => r.type === 'own').length,
+                totalVolume: displayResults.reduce((sum, r) => sum + (r.Volume || 0), 0),
+                avgSimilarity: displayResults.length > 0
+                    ? displayResults.reduce((sum, r) => sum + (r.similarity || 0), 0) / displayResults.length
+                    : 0
+            };
+
+            const exportToExcel = () => {
+                // Create CSV content
+                const headers = ['Keyword', 'Tipo', 'Similitud %', 'Volumen', 'Posición', 'KD %', 'Intención', 'URL'];
+                const rows = displayResults.map(r => [
+                    r.keyword,
+                    r.type === 'gap' ? 'Gap' : 'Propio',
+                    (r.similarity * 100).toFixed(1),
+                    r.Volume || '',
+                    r.Position || '',
+                    r.KD || '',
+                    r.intent_type || '',
+                    r.URL || ''
+                ]);
+
+                const csvContent = [headers, ...rows]
+                    .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+                    .join('\n');
+
+                const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `semantic_filter_${filterResults.query.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+            };
+
+            return (
+                <div style={{
+                    marginTop: '20px',
+                    background: 'linear-gradient(135deg, rgba(155,89,182,0.1), rgba(142,68,173,0.05))',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(155,89,182,0.3)',
+                    overflow: 'hidden'
+                }}>
+                    {/* Header */}
+                    <div style={{
+                        padding: '15px 20px',
+                        background: 'linear-gradient(135deg, rgba(155,89,182,0.2), rgba(142,68,173,0.1))',
+                        borderBottom: '1px solid rgba(155,89,182,0.2)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '10px'
+                    }}>
+                        <div>
+                            <h3 style={{margin: 0, color: '#9b59b6', fontSize: '1.1rem'}}>
+                                📊 Resultados Detallados: "{filterResults.query}"
+                            </h3>
+                            <p style={{margin: '5px 0 0', fontSize: '0.75rem', color: '#888'}}>
+                                Umbral: {(filterResults.threshold * 100).toFixed(0)}% |
+                                Mostrando {displayResults.length} de {filterResults.total_matches} resultados
+                            </p>
+                        </div>
+                        <button
+                            onClick={exportToExcel}
+                            style={{
+                                padding: '8px 16px',
+                                background: 'linear-gradient(135deg, #27ae60, #2ecc71)',
+                                border: 'none',
+                                borderRadius: '6px',
+                                color: '#fff',
+                                fontSize: '0.8rem',
+                                fontWeight: '600',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '6px'
+                            }}
+                        >
+                            📥 Exportar CSV
+                        </button>
+                    </div>
+
+                    {/* Stats Bar */}
+                    <div style={{
+                        padding: '12px 20px',
+                        background: 'rgba(0,0,0,0.2)',
+                        display: 'flex',
+                        gap: '20px',
+                        flexWrap: 'wrap',
+                        borderBottom: '1px solid rgba(155,89,182,0.1)'
+                    }}>
+                        <div style={{textAlign: 'center'}}>
+                            <div style={{fontSize: '1.3rem', fontWeight: '700', color: '#9b59b6'}}>{filteredStats.total}</div>
+                            <div style={{fontSize: '0.65rem', color: '#888'}}>Total</div>
+                        </div>
+                        <div style={{textAlign: 'center'}}>
+                            <div style={{fontSize: '1.3rem', fontWeight: '700', color: '#e74c3c'}}>{filteredStats.gaps}</div>
+                            <div style={{fontSize: '0.65rem', color: '#888'}}>Gaps</div>
+                        </div>
+                        <div style={{textAlign: 'center'}}>
+                            <div style={{fontSize: '1.3rem', fontWeight: '700', color: '#27ae60'}}>{filteredStats.own}</div>
+                            <div style={{fontSize: '0.65rem', color: '#888'}}>Propios</div>
+                        </div>
+                        <div style={{textAlign: 'center'}}>
+                            <div style={{fontSize: '1.3rem', fontWeight: '700', color: '#3498db'}}>{filteredStats.totalVolume.toLocaleString()}</div>
+                            <div style={{fontSize: '0.65rem', color: '#888'}}>Vol. Total</div>
+                        </div>
+                        <div style={{textAlign: 'center'}}>
+                            <div style={{fontSize: '1.3rem', fontWeight: '700', color: '#f39c12'}}>{(filteredStats.avgSimilarity * 100).toFixed(0)}%</div>
+                            <div style={{fontSize: '0.65rem', color: '#888'}}>Sim. Media</div>
+                        </div>
+                    </div>
+
+                    {/* Filters Row */}
+                    <div style={{
+                        padding: '12px 20px',
+                        display: 'flex',
+                        gap: '15px',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        borderBottom: '1px solid rgba(155,89,182,0.1)'
+                    }}>
+                        <div style={{display: 'flex', gap: '5px'}}>
+                            {['all', 'gaps', 'own'].map(type => (
+                                <button
+                                    key={type}
+                                    onClick={() => setFilterType(type)}
+                                    style={{
+                                        padding: '6px 12px',
+                                        background: filterType === type
+                                            ? (type === 'gaps' ? 'rgba(231,76,60,0.3)' : type === 'own' ? 'rgba(39,174,96,0.3)' : 'rgba(155,89,182,0.3)')
+                                            : 'rgba(0,0,0,0.2)',
+                                        border: 'none',
+                                        borderRadius: '4px',
+                                        color: filterType === type
+                                            ? (type === 'gaps' ? '#e74c3c' : type === 'own' ? '#27ae60' : '#9b59b6')
+                                            : '#888',
+                                        fontSize: '0.75rem',
+                                        cursor: 'pointer',
+                                        fontWeight: filterType === type ? '600' : '400'
+                                    }}
+                                >
+                                    {type === 'all' ? 'Todos' : type === 'gaps' ? '❌ Gaps' : '✅ Propios'}
+                                </button>
+                            ))}
+                        </div>
+                        <input
+                            type="text"
+                            placeholder="🔍 Filtrar por keyword o URL..."
+                            value={searchText}
+                            onChange={(e) => setSearchText(e.target.value)}
+                            style={{
+                                flex: 1,
+                                minWidth: '200px',
+                                padding: '8px 12px',
+                                background: 'rgba(0,0,0,0.3)',
+                                border: '1px solid rgba(155,89,182,0.3)',
+                                borderRadius: '6px',
+                                color: '#fff',
+                                fontSize: '0.8rem'
+                            }}
+                        />
+                    </div>
+
+                    {/* Table */}
+                    <div style={{maxHeight: '500px', overflowY: 'auto'}}>
+                        <table style={{width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem'}}>
+                            <thead style={{position: 'sticky', top: 0, background: 'rgba(30,30,30,0.98)', zIndex: 10}}>
+                                <tr>
+                                    <th style={{padding: '12px 15px', textAlign: 'left', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)', cursor: 'pointer'}} onClick={() => handleSort('keyword')}>
+                                        Keyword {getSortIcon('keyword')}
+                                    </th>
+                                    <th style={{padding: '12px 10px', textAlign: 'center', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)', width: '70px'}}>
+                                        Tipo
+                                    </th>
+                                    <th style={{padding: '12px 10px', textAlign: 'center', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)', cursor: 'pointer', width: '80px'}} onClick={() => handleSort('similarity')}>
+                                        Sim. {getSortIcon('similarity')}
+                                    </th>
+                                    <th style={{padding: '12px 10px', textAlign: 'right', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)', cursor: 'pointer', width: '90px'}} onClick={() => handleSort('volume')}>
+                                        Volumen {getSortIcon('volume')}
+                                    </th>
+                                    <th style={{padding: '12px 10px', textAlign: 'center', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)', cursor: 'pointer', width: '70px'}} onClick={() => handleSort('position')}>
+                                        Pos. {getSortIcon('position')}
+                                    </th>
+                                    <th style={{padding: '12px 10px', textAlign: 'center', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)', cursor: 'pointer', width: '60px'}} onClick={() => handleSort('kd')}>
+                                        KD {getSortIcon('kd')}
+                                    </th>
+                                    <th style={{padding: '12px 10px', textAlign: 'center', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)', width: '90px'}}>
+                                        Intención
+                                    </th>
+                                    <th style={{padding: '12px 15px', textAlign: 'left', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)'}}>
+                                        URL
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {displayResults.map((item, idx) => (
+                                    <tr key={idx} style={{
+                                        background: idx % 2 === 0 ? 'rgba(0,0,0,0.1)' : 'transparent',
+                                        borderLeft: `4px solid ${item.type === 'gap' ? '#e74c3c' : '#27ae60'}`
+                                    }}>
+                                        <td style={{padding: '10px 15px', color: '#fff', maxWidth: '300px'}}>
+                                            <div style={{fontWeight: '500'}}>{item.keyword}</div>
+                                        </td>
+                                        <td style={{padding: '10px', textAlign: 'center'}}>
+                                            <span style={{
+                                                padding: '3px 8px',
+                                                borderRadius: '10px',
+                                                fontSize: '0.7rem',
+                                                fontWeight: '600',
+                                                background: item.type === 'gap' ? 'rgba(231,76,60,0.2)' : 'rgba(39,174,96,0.2)',
+                                                color: item.type === 'gap' ? '#e74c3c' : '#27ae60'
+                                            }}>
+                                                {item.type === 'gap' ? 'GAP' : 'PROPIO'}
+                                            </span>
+                                        </td>
+                                        <td style={{padding: '10px', textAlign: 'center'}}>
+                                            <div style={{
+                                                display: 'inline-block',
+                                                padding: '4px 10px',
+                                                borderRadius: '12px',
+                                                background: `rgba(155,89,182,${0.1 + item.similarity * 0.4})`,
+                                                color: '#9b59b6',
+                                                fontWeight: '600',
+                                                fontSize: '0.85rem'
+                                            }}>
+                                                {(item.similarity * 100).toFixed(0)}%
+                                            </div>
+                                        </td>
+                                        <td style={{padding: '10px', textAlign: 'right', color: '#3498db', fontWeight: '500'}}>
+                                            {item.Volume ? item.Volume.toLocaleString() : '-'}
+                                        </td>
+                                        <td style={{padding: '10px', textAlign: 'center'}}>
+                                            {item.Position ? (
+                                                <span style={{
+                                                    padding: '3px 8px',
+                                                    borderRadius: '8px',
+                                                    fontSize: '0.75rem',
+                                                    fontWeight: '600',
+                                                    background: item.Position <= 3 ? 'rgba(39,174,96,0.2)' : item.Position <= 10 ? 'rgba(241,196,15,0.2)' : item.Position <= 20 ? 'rgba(230,126,34,0.2)' : 'rgba(231,76,60,0.2)',
+                                                    color: item.Position <= 3 ? '#27ae60' : item.Position <= 10 ? '#f1c40f' : item.Position <= 20 ? '#e67e22' : '#e74c3c'
+                                                }}>
+                                                    {item.Position}
+                                                </span>
+                                            ) : '-'}
+                                        </td>
+                                        <td style={{padding: '10px', textAlign: 'center', color: '#f39c12'}}>
+                                            {item.KD ? `${item.KD}%` : '-'}
+                                        </td>
+                                        <td style={{padding: '10px', textAlign: 'center'}}>
+                                            {item.intent_type && (
+                                                <span style={{
+                                                    padding: '3px 6px',
+                                                    borderRadius: '6px',
+                                                    fontSize: '0.65rem',
+                                                    fontWeight: '500',
+                                                    background: item.intent_type === 'transactional' ? 'rgba(39,174,96,0.2)' :
+                                                               item.intent_type === 'commercial' ? 'rgba(241,196,15,0.2)' :
+                                                               item.intent_type === 'informational' ? 'rgba(52,152,219,0.2)' :
+                                                               'rgba(155,89,182,0.2)',
+                                                    color: item.intent_type === 'transactional' ? '#27ae60' :
+                                                           item.intent_type === 'commercial' ? '#f1c40f' :
+                                                           item.intent_type === 'informational' ? '#3498db' :
+                                                           '#9b59b6'
+                                                }}>
+                                                    {item.intent_type.substring(0, 4).toUpperCase()}
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td style={{padding: '10px 15px', maxWidth: '250px'}}>
+                                            {item.URL ? (
+                                                <a
+                                                    href={item.URL}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    style={{
+                                                        color: '#3498db',
+                                                        textDecoration: 'none',
+                                                        fontSize: '0.7rem',
+                                                        display: 'block',
+                                                        overflow: 'hidden',
+                                                        textOverflow: 'ellipsis',
+                                                        whiteSpace: 'nowrap'
+                                                    }}
+                                                    title={item.URL}
+                                                >
+                                                    {item.URL.replace(/^https?:\/\/(www\.)?/, '').substring(0, 40)}...
+                                                </a>
+                                            ) : <span style={{color: '#666'}}>-</span>}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                        {displayResults.length === 0 && (
+                            <div style={{padding: '40px', textAlign: 'center', color: '#888'}}>
+                                No se encontraron resultados con los filtros actuales
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        // Stacked Semantic Results Panel (for multiple accumulated searches)
+        function SemanticResultsStackedPanel({ stack, onRemoveFromStack, onClearStack }) {
+            const [sortBy, setSortBy] = useState('similarity');
+            const [sortDir, setSortDir] = useState('desc');
+            const [filterType, setFilterType] = useState('all');
+            const [searchText, setSearchText] = useState('');
+            const [activeSearchId, setActiveSearchId] = useState(null); // null = mostrar todos
+
+            if (!stack || stack.length === 0) return null;
+
+            // Combinar todos los resultados con información de qué búsqueda vienen
+            let allResults = [];
+            stack.forEach(search => {
+                if (search.results) {
+                    search.results.forEach(r => {
+                        allResults.push({
+                            ...r,
+                            searchId: search.id,
+                            searchQuery: search.query,
+                            searchColor: search.color
+                        });
+                    });
+                }
+            });
+
+            // Filter by active search
+            let displayResults = activeSearchId
+                ? allResults.filter(r => r.searchId === activeSearchId)
+                : allResults;
+
+            // Filter by type
+            if (filterType === 'gaps') {
+                displayResults = displayResults.filter(r => r.type === 'gap');
+            } else if (filterType === 'own') {
+                displayResults = displayResults.filter(r => r.type === 'own');
+            }
+
+            // Filter by search text
+            if (searchText.trim()) {
+                const search = searchText.toLowerCase();
+                displayResults = displayResults.filter(r =>
+                    r.keyword.toLowerCase().includes(search) ||
+                    (r.URL && r.URL.toLowerCase().includes(search)) ||
+                    r.searchQuery.toLowerCase().includes(search)
+                );
+            }
+
+            // Sort
+            displayResults.sort((a, b) => {
+                let valA, valB;
+                switch (sortBy) {
+                    case 'similarity':
+                        valA = a.similarity || 0;
+                        valB = b.similarity || 0;
+                        break;
+                    case 'volume':
+                        valA = a.Volume || 0;
+                        valB = b.Volume || 0;
+                        break;
+                    case 'position':
+                        valA = a.Position || 999;
+                        valB = b.Position || 999;
+                        break;
+                    case 'kd':
+                        valA = a.KD || 0;
+                        valB = b.KD || 0;
+                        break;
+                    case 'keyword':
+                        valA = a.keyword || '';
+                        valB = b.keyword || '';
+                        return sortDir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                    case 'search':
+                        valA = a.searchQuery || '';
+                        valB = b.searchQuery || '';
+                        return sortDir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                    default:
+                        valA = a.similarity || 0;
+                        valB = b.similarity || 0;
+                }
+                return sortDir === 'asc' ? valA - valB : valB - valA;
+            });
+
+            const handleSort = (field) => {
+                if (sortBy === field) {
+                    setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
+                } else {
+                    setSortBy(field);
+                    setSortDir('desc');
+                }
+            };
+
+            const getSortIcon = (field) => {
+                if (sortBy !== field) return '↕';
+                return sortDir === 'asc' ? '↑' : '↓';
+            };
+
+            // Calculate stats
+            const totalStats = {
+                total: displayResults.length,
+                gaps: displayResults.filter(r => r.type === 'gap').length,
+                own: displayResults.filter(r => r.type === 'own').length,
+                totalVolume: displayResults.reduce((sum, r) => sum + (r.Volume || 0), 0),
+                avgSimilarity: displayResults.length > 0
+                    ? displayResults.reduce((sum, r) => sum + (r.similarity || 0), 0) / displayResults.length
+                    : 0
+            };
+
+            const exportToExcel = () => {
+                const headers = ['Keyword', 'Búsqueda', 'Tipo', 'Similitud %', 'Volumen', 'Posición', 'KD %', 'Intención', 'URL'];
+                const rows = displayResults.map(r => [
+                    r.keyword,
+                    r.searchQuery,
+                    r.type === 'gap' ? 'Gap' : 'Propio',
+                    (r.similarity * 100).toFixed(1),
+                    r.Volume || '',
+                    r.Position || '',
+                    r.KD || '',
+                    r.intent_type || '',
+                    r.URL || ''
+                ]);
+
+                const csvContent = [headers, ...rows]
+                    .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+                    .join('\n');
+
+                const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `semantic_stack_${stack.length}_searches_${new Date().toISOString().split('T')[0]}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+            };
+
+            return (
+                <div style={{
+                    marginTop: '20px',
+                    background: 'linear-gradient(135deg, rgba(155,89,182,0.1), rgba(142,68,173,0.05))',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(155,89,182,0.3)',
+                    overflow: 'hidden'
+                }}>
+                    {/* Header */}
+                    <div style={{
+                        padding: '15px 20px',
+                        background: 'linear-gradient(135deg, rgba(155,89,182,0.2), rgba(142,68,173,0.1))',
+                        borderBottom: '1px solid rgba(155,89,182,0.2)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '10px'
+                    }}>
+                        <div>
+                            <h3 style={{margin: 0, color: '#9b59b6', fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: '10px'}}>
+                                📊 Stack de Búsquedas Semánticas
+                                <span style={{
+                                    background: 'rgba(155,89,182,0.3)',
+                                    padding: '3px 10px',
+                                    borderRadius: '10px',
+                                    fontSize: '0.8rem'
+                                }}>
+                                    {stack.length} búsqueda{stack.length > 1 ? 's' : ''}
+                                </span>
+                            </h3>
+                            <p style={{margin: '5px 0 0', fontSize: '0.75rem', color: '#888'}}>
+                                Mostrando {displayResults.length} resultados {activeSearchId ? 'de búsqueda seleccionada' : 'combinados'}
+                            </p>
+                        </div>
+                        <div style={{display: 'flex', gap: '8px'}}>
+                            <button
+                                onClick={exportToExcel}
+                                style={{
+                                    padding: '8px 16px',
+                                    background: 'linear-gradient(135deg, #27ae60, #2ecc71)',
+                                    border: 'none',
+                                    borderRadius: '6px',
+                                    color: '#fff',
+                                    fontSize: '0.8rem',
+                                    fontWeight: '600',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '6px'
+                                }}
+                            >
+                                📥 Exportar CSV
+                            </button>
+                            <button
+                                onClick={onClearStack}
+                                style={{
+                                    padding: '8px 16px',
+                                    background: 'rgba(231,76,60,0.3)',
+                                    border: 'none',
+                                    borderRadius: '6px',
+                                    color: '#e74c3c',
+                                    fontSize: '0.8rem',
+                                    fontWeight: '600',
+                                    cursor: 'pointer'
+                                }}
+                            >
+                                🗑️ Limpiar Stack
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Search Tabs */}
+                    <div style={{
+                        padding: '12px 20px',
+                        background: 'rgba(0,0,0,0.15)',
+                        borderBottom: '1px solid rgba(155,89,182,0.1)',
+                        display: 'flex',
+                        gap: '8px',
+                        flexWrap: 'wrap',
+                        alignItems: 'center'
+                    }}>
+                        <span style={{fontSize: '0.75rem', color: '#888', marginRight: '5px'}}>Filtrar por búsqueda:</span>
+                        <button
+                            onClick={() => setActiveSearchId(null)}
+                            style={{
+                                padding: '6px 12px',
+                                background: !activeSearchId ? 'rgba(155,89,182,0.4)' : 'rgba(0,0,0,0.2)',
+                                border: !activeSearchId ? '2px solid #9b59b6' : '1px solid rgba(255,255,255,0.1)',
+                                borderRadius: '15px',
+                                color: !activeSearchId ? '#fff' : '#888',
+                                fontSize: '0.75rem',
+                                fontWeight: !activeSearchId ? '600' : '400',
+                                cursor: 'pointer'
+                            }}
+                        >
+                            📋 Todos ({allResults.length})
+                        </button>
+                        {stack.map(search => (
+                            <button
+                                key={search.id}
+                                onClick={() => setActiveSearchId(activeSearchId === search.id ? null : search.id)}
+                                style={{
+                                    padding: '6px 12px',
+                                    background: activeSearchId === search.id ? `${search.color}40` : 'rgba(0,0,0,0.2)',
+                                    border: activeSearchId === search.id ? `2px solid ${search.color}` : `1px solid ${search.color}50`,
+                                    borderRadius: '15px',
+                                    color: activeSearchId === search.id ? '#fff' : search.color,
+                                    fontSize: '0.75rem',
+                                    fontWeight: activeSearchId === search.id ? '600' : '400',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '6px'
+                                }}
+                            >
+                                <span style={{
+                                    width: '8px',
+                                    height: '8px',
+                                    borderRadius: '50%',
+                                    background: search.color
+                                }}></span>
+                                {search.query} ({search.total_matches})
+                                <span
+                                    onClick={(e) => { e.stopPropagation(); onRemoveFromStack(search.id); }}
+                                    style={{
+                                        marginLeft: '4px',
+                                        color: '#888',
+                                        cursor: 'pointer',
+                                        fontWeight: 'bold'
+                                    }}
+                                >
+                                    ×
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* Stats Bar */}
+                    <div style={{
+                        padding: '12px 20px',
+                        background: 'rgba(0,0,0,0.2)',
+                        display: 'flex',
+                        gap: '20px',
+                        flexWrap: 'wrap',
+                        borderBottom: '1px solid rgba(155,89,182,0.1)'
+                    }}>
+                        <div style={{textAlign: 'center'}}>
+                            <div style={{fontSize: '1.3rem', fontWeight: '700', color: '#9b59b6'}}>{totalStats.total}</div>
+                            <div style={{fontSize: '0.65rem', color: '#888'}}>Total</div>
+                        </div>
+                        <div style={{textAlign: 'center'}}>
+                            <div style={{fontSize: '1.3rem', fontWeight: '700', color: '#e74c3c'}}>{totalStats.gaps}</div>
+                            <div style={{fontSize: '0.65rem', color: '#888'}}>Gaps</div>
+                        </div>
+                        <div style={{textAlign: 'center'}}>
+                            <div style={{fontSize: '1.3rem', fontWeight: '700', color: '#27ae60'}}>{totalStats.own}</div>
+                            <div style={{fontSize: '0.65rem', color: '#888'}}>Propios</div>
+                        </div>
+                        <div style={{textAlign: 'center'}}>
+                            <div style={{fontSize: '1.3rem', fontWeight: '700', color: '#3498db'}}>{totalStats.totalVolume.toLocaleString()}</div>
+                            <div style={{fontSize: '0.65rem', color: '#888'}}>Vol. Total</div>
+                        </div>
+                        <div style={{textAlign: 'center'}}>
+                            <div style={{fontSize: '1.3rem', fontWeight: '700', color: '#f39c12'}}>{(totalStats.avgSimilarity * 100).toFixed(0)}%</div>
+                            <div style={{fontSize: '0.65rem', color: '#888'}}>Sim. Media</div>
+                        </div>
+                    </div>
+
+                    {/* Filters Row */}
+                    <div style={{
+                        padding: '12px 20px',
+                        display: 'flex',
+                        gap: '15px',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        borderBottom: '1px solid rgba(155,89,182,0.1)'
+                    }}>
+                        <div style={{display: 'flex', gap: '5px'}}>
+                            {['all', 'gaps', 'own'].map(type => (
+                                <button
+                                    key={type}
+                                    onClick={() => setFilterType(type)}
+                                    style={{
+                                        padding: '6px 12px',
+                                        background: filterType === type
+                                            ? (type === 'gaps' ? 'rgba(231,76,60,0.3)' : type === 'own' ? 'rgba(39,174,96,0.3)' : 'rgba(155,89,182,0.3)')
+                                            : 'rgba(0,0,0,0.2)',
+                                        border: 'none',
+                                        borderRadius: '4px',
+                                        color: filterType === type
+                                            ? (type === 'gaps' ? '#e74c3c' : type === 'own' ? '#27ae60' : '#9b59b6')
+                                            : '#888',
+                                        fontSize: '0.75rem',
+                                        cursor: 'pointer',
+                                        fontWeight: filterType === type ? '600' : '400'
+                                    }}
+                                >
+                                    {type === 'all' ? 'Todos' : type === 'gaps' ? '❌ Gaps' : '✅ Propios'}
+                                </button>
+                            ))}
+                        </div>
+                        <input
+                            type="text"
+                            placeholder="🔍 Filtrar por keyword, URL o búsqueda..."
+                            value={searchText}
+                            onChange={(e) => setSearchText(e.target.value)}
+                            style={{
+                                flex: 1,
+                                minWidth: '200px',
+                                padding: '8px 12px',
+                                background: 'rgba(0,0,0,0.3)',
+                                border: '1px solid rgba(155,89,182,0.3)',
+                                borderRadius: '6px',
+                                color: '#fff',
+                                fontSize: '0.8rem'
+                            }}
+                        />
+                    </div>
+
+                    {/* Table */}
+                    <div style={{maxHeight: '500px', overflowY: 'auto'}}>
+                        <table style={{width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem'}}>
+                            <thead style={{position: 'sticky', top: 0, background: 'rgba(30,30,30,0.98)', zIndex: 10}}>
+                                <tr>
+                                    <th style={{padding: '12px 15px', textAlign: 'left', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)', cursor: 'pointer'}} onClick={() => handleSort('keyword')}>
+                                        Keyword {getSortIcon('keyword')}
+                                    </th>
+                                    <th style={{padding: '12px 10px', textAlign: 'center', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)', cursor: 'pointer', width: '120px'}} onClick={() => handleSort('search')}>
+                                        Búsqueda {getSortIcon('search')}
+                                    </th>
+                                    <th style={{padding: '12px 10px', textAlign: 'center', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)', width: '70px'}}>
+                                        Tipo
+                                    </th>
+                                    <th style={{padding: '12px 10px', textAlign: 'center', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)', cursor: 'pointer', width: '80px'}} onClick={() => handleSort('similarity')}>
+                                        Sim. {getSortIcon('similarity')}
+                                    </th>
+                                    <th style={{padding: '12px 10px', textAlign: 'right', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)', cursor: 'pointer', width: '90px'}} onClick={() => handleSort('volume')}>
+                                        Volumen {getSortIcon('volume')}
+                                    </th>
+                                    <th style={{padding: '12px 10px', textAlign: 'center', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)', cursor: 'pointer', width: '70px'}} onClick={() => handleSort('position')}>
+                                        Pos. {getSortIcon('position')}
+                                    </th>
+                                    <th style={{padding: '12px 10px', textAlign: 'center', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)', cursor: 'pointer', width: '60px'}} onClick={() => handleSort('kd')}>
+                                        KD {getSortIcon('kd')}
+                                    </th>
+                                    <th style={{padding: '12px 10px', textAlign: 'center', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)', width: '90px'}}>
+                                        Intención
+                                    </th>
+                                    <th style={{padding: '12px 15px', textAlign: 'left', color: '#9b59b6', borderBottom: '2px solid rgba(155,89,182,0.3)'}}>
+                                        URL
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {displayResults.map((item, idx) => (
+                                    <tr key={`${item.searchId}-${idx}`} style={{
+                                        background: idx % 2 === 0 ? 'rgba(0,0,0,0.1)' : 'transparent',
+                                        borderLeft: `4px solid ${item.searchColor}`
+                                    }}>
+                                        <td style={{padding: '10px 15px', color: '#fff', maxWidth: '250px'}}>
+                                            <div style={{fontWeight: '500'}}>{item.keyword}</div>
+                                        </td>
+                                        <td style={{padding: '10px', textAlign: 'center'}}>
+                                            <span style={{
+                                                padding: '3px 8px',
+                                                borderRadius: '10px',
+                                                fontSize: '0.7rem',
+                                                fontWeight: '500',
+                                                background: `${item.searchColor}25`,
+                                                color: item.searchColor,
+                                                border: `1px solid ${item.searchColor}50`
+                                            }}>
+                                                {item.searchQuery.length > 15 ? item.searchQuery.substring(0, 15) + '...' : item.searchQuery}
+                                            </span>
+                                        </td>
+                                        <td style={{padding: '10px', textAlign: 'center'}}>
+                                            <span style={{
+                                                padding: '3px 8px',
+                                                borderRadius: '10px',
+                                                fontSize: '0.7rem',
+                                                fontWeight: '600',
+                                                background: item.type === 'gap' ? 'rgba(231,76,60,0.2)' : 'rgba(39,174,96,0.2)',
+                                                color: item.type === 'gap' ? '#e74c3c' : '#27ae60'
+                                            }}>
+                                                {item.type === 'gap' ? 'GAP' : 'PROPIO'}
+                                            </span>
+                                        </td>
+                                        <td style={{padding: '10px', textAlign: 'center'}}>
+                                            <div style={{
+                                                display: 'inline-block',
+                                                padding: '4px 10px',
+                                                borderRadius: '12px',
+                                                background: `rgba(155,89,182,${0.1 + item.similarity * 0.4})`,
+                                                color: '#9b59b6',
+                                                fontWeight: '600',
+                                                fontSize: '0.85rem'
+                                            }}>
+                                                {(item.similarity * 100).toFixed(0)}%
+                                            </div>
+                                        </td>
+                                        <td style={{padding: '10px', textAlign: 'right', color: '#3498db', fontWeight: '500'}}>
+                                            {item.Volume ? item.Volume.toLocaleString() : '-'}
+                                        </td>
+                                        <td style={{padding: '10px', textAlign: 'center'}}>
+                                            {item.Position ? (
+                                                <span style={{
+                                                    padding: '3px 8px',
+                                                    borderRadius: '8px',
+                                                    fontSize: '0.75rem',
+                                                    fontWeight: '600',
+                                                    background: item.Position <= 3 ? 'rgba(39,174,96,0.2)' : item.Position <= 10 ? 'rgba(241,196,15,0.2)' : item.Position <= 20 ? 'rgba(230,126,34,0.2)' : 'rgba(231,76,60,0.2)',
+                                                    color: item.Position <= 3 ? '#27ae60' : item.Position <= 10 ? '#f1c40f' : item.Position <= 20 ? '#e67e22' : '#e74c3c'
+                                                }}>
+                                                    {item.Position}
+                                                </span>
+                                            ) : '-'}
+                                        </td>
+                                        <td style={{padding: '10px', textAlign: 'center', color: '#f39c12'}}>
+                                            {item.KD ? `${item.KD}%` : '-'}
+                                        </td>
+                                        <td style={{padding: '10px', textAlign: 'center'}}>
+                                            {item.intent_type && (
+                                                <span style={{
+                                                    padding: '3px 6px',
+                                                    borderRadius: '6px',
+                                                    fontSize: '0.65rem',
+                                                    fontWeight: '500',
+                                                    background: item.intent_type === 'transactional' ? 'rgba(39,174,96,0.2)' :
+                                                               item.intent_type === 'commercial' ? 'rgba(241,196,15,0.2)' :
+                                                               item.intent_type === 'informational' ? 'rgba(52,152,219,0.2)' :
+                                                               'rgba(155,89,182,0.2)',
+                                                    color: item.intent_type === 'transactional' ? '#27ae60' :
+                                                           item.intent_type === 'commercial' ? '#f1c40f' :
+                                                           item.intent_type === 'informational' ? '#3498db' :
+                                                           '#9b59b6'
+                                                }}>
+                                                    {item.intent_type.substring(0, 4).toUpperCase()}
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td style={{padding: '10px 15px', maxWidth: '200px'}}>
+                                            {item.URL ? (
+                                                <a
+                                                    href={item.URL}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    style={{
+                                                        color: '#3498db',
+                                                        textDecoration: 'none',
+                                                        fontSize: '0.7rem',
+                                                        display: 'block',
+                                                        overflow: 'hidden',
+                                                        textOverflow: 'ellipsis',
+                                                        whiteSpace: 'nowrap'
+                                                    }}
+                                                    title={item.URL}
+                                                >
+                                                    {item.URL.replace(/^https?:\/\/(www\.)?/, '').substring(0, 35)}...
+                                                </a>
+                                            ) : <span style={{color: '#666'}}>-</span>}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                        {displayResults.length === 0 && (
+                            <div style={{padding: '40px', textAlign: 'center', color: '#888'}}>
+                                No se encontraron resultados con los filtros actuales
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        // Topic Authority Section Component (legacy - keeping for compatibility)
+        function TopicAuthoritySection({ onAnalyze, loading, serverOnline, urlsExtracted }) {
+            const [topics, setTopics] = useState([]);
+            const [inputValue, setInputValue] = useState('');
+
+            const addTopic = () => {
+                if (inputValue.trim() && !topics.includes(inputValue.trim())) {
+                    setTopics([...topics, inputValue.trim()]);
+                    setInputValue('');
+                }
+            };
+
+            const removeTopic = (index) => {
+                setTopics(topics.filter((_, i) => i !== index));
+            };
+
+            const handleKeyPress = (e) => {
+                if (e.key === 'Enter') addTopic();
+            };
+
+            return (
+                <div className="upload-section" style={{marginTop: '15px', borderLeft: '3px solid #f39c12'}}>
+                    <h3 style={{color: '#f39c12'}}>🎯 Paso 3: Topics a Mejorar</h3>
+                    <p style={{fontSize: '0.7rem', color: '#888', marginBottom: '8px'}}>
+                        Añade temas sobre los que quieres mejorar tu autoridad. El análisis usará el contenido real de las URLs.
+                    </p>
+
+                    <div style={{display: 'flex', gap: '5px', marginBottom: '8px'}}>
+                        <input
+                            type="text"
+                            value={inputValue}
+                            onChange={(e) => setInputValue(e.target.value)}
+                            onKeyPress={handleKeyPress}
+                            placeholder="Ej: marketing digital, SEO técnico..."
+                            style={{
+                                flex: 1,
+                                padding: '8px',
+                                background: 'rgba(0,0,0,0.3)',
+                                border: '1px solid rgba(243,156,18,0.3)',
+                                borderRadius: '6px',
+                                color: '#fff',
+                                fontSize: '0.8rem'
+                            }}
+                        />
+                        <button
+                            onClick={addTopic}
+                            style={{
+                                padding: '8px 12px',
+                                background: 'linear-gradient(135deg, #f39c12, #e67e22)',
+                                border: 'none',
+                                borderRadius: '6px',
+                                color: '#fff',
+                                cursor: 'pointer',
+                                fontSize: '0.85rem',
+                                fontWeight: '600'
+                            }}
+                        >
+                            +
+                        </button>
+                    </div>
+
+                    {topics.length > 0 && (
+                        <div style={{marginBottom: '10px'}}>
+                            {topics.map((topic, i) => (
+                                <div key={i} style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    padding: '6px 10px',
+                                    background: 'rgba(243,156,18,0.15)',
+                                    borderRadius: '6px',
+                                    marginBottom: '4px',
+                                    fontSize: '0.8rem'
+                                }}>
+                                    <span style={{color: '#f39c12'}}>{topic}</span>
+                                    <button
+                                        onClick={() => removeTopic(i)}
+                                        style={{
+                                            background: 'none',
+                                            border: 'none',
+                                            color: '#f39c12',
+                                            cursor: 'pointer',
+                                            fontSize: '1rem',
+                                            padding: '0 5px',
+                                            opacity: 0.7
+                                        }}
+                                    >×</button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    <button
+                        onClick={() => onAnalyze(topics)}
+                        disabled={topics.length === 0 || loading || !serverOnline}
+                        style={{
+                            width: '100%',
+                            padding: '10px',
+                            background: topics.length > 0 && !loading && serverOnline
+                                ? 'linear-gradient(135deg, #f39c12, #e67e22)'
+                                : 'rgba(100,100,100,0.3)',
+                            border: 'none',
+                            borderRadius: '8px',
+                            color: '#fff',
+                            fontSize: '0.85rem',
+                            fontWeight: '600',
+                            cursor: topics.length > 0 && !loading && serverOnline ? 'pointer' : 'not-allowed'
+                        }}
+                    >
+                        {loading ? '⏳ Analizando...' : '📊 Generar Informe Topic Authority'}
+                    </button>
+                </div>
+            );
+        }
+
+        // Topic Authority Report Component - Version con URLs
+        function TopicAuthorityReport({ data, onExport }) {
+            const [expandedTopic, setExpandedTopic] = useState(null);
+            const [expandedCluster, setExpandedCluster] = useState(null);
+
+            if (!data || !data.topic_reports || data.topic_reports.length === 0) {
+                return (
+                    <div className="empty-state">
+                        <div className="icon">📊</div>
+                        <p>No hay datos de Topic Authority</p>
+                    </div>
+                );
+            }
+
+            return (
+                <div style={{maxHeight: 'calc(100vh - 400px)', overflowY: 'auto'}}>
+                    {/* Header con botón de exportar */}
+                    <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px'}}>
+                        <span style={{fontSize: '0.85rem', color: '#888'}}>
+                            {data.topic_reports.length} topics · {data.summary?.total_competitor_urls_analyzed || 0} URLs competidores
+                        </span>
+                        <button
+                            onClick={onExport}
+                            style={{
+                                padding: '6px 12px',
+                                background: 'linear-gradient(135deg, #43e97b, #38f9d7)',
+                                border: 'none',
+                                borderRadius: '6px',
+                                color: '#1a1a2e',
+                                fontSize: '0.75rem',
+                                fontWeight: '600',
+                                cursor: 'pointer'
+                            }}
+                        >
+                            📥 Exportar Informe
+                        </button>
+                    </div>
+
+                    {/* Reportes por topic */}
+                    {data.topic_reports.map((report, idx) => (
+                        <div
+                            key={idx}
+                            style={{
+                                background: 'rgba(0,0,0,0.2)',
+                                borderRadius: '10px',
+                                padding: '12px',
+                                marginBottom: '10px',
+                                borderLeft: `4px solid ${report.coverage_percentage > 50 ? '#43e97b' : report.coverage_percentage > 25 ? '#f39c12' : '#e74c3c'}`
+                            }}
+                        >
+                            {/* Header del topic */}
+                            <div
+                                onClick={() => setExpandedTopic(expandedTopic === idx ? null : idx)}
+                                style={{cursor: 'pointer'}}
+                            >
+                                <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px'}}>
+                                    <span style={{fontSize: '1rem', fontWeight: '600', color: '#fff'}}>{report.topic}</span>
+                                    <span style={{
+                                        background: report.coverage_percentage > 50 ? 'linear-gradient(135deg, #43e97b, #38f9d7)' :
+                                                   report.coverage_percentage > 25 ? 'linear-gradient(135deg, #f39c12, #e67e22)' :
+                                                   'linear-gradient(135deg, #e74c3c, #c0392b)',
+                                        color: '#fff',
+                                        padding: '2px 8px',
+                                        borderRadius: '10px',
+                                        fontSize: '0.7rem',
+                                        fontWeight: '700'
+                                    }}>
+                                        {(report.coverage_percentage || 0).toFixed(0)}% cubierto
+                                    </span>
+                                </div>
+
+                                <div style={{display: 'flex', gap: '12px', fontSize: '0.75rem', color: '#888', marginBottom: '6px'}}>
+                                    <span>URLs: <span style={{color: '#667eea', fontWeight: '600'}}>{report.total_urls}</span></span>
+                                    <span>Competidores: <span style={{color: '#e74c3c', fontWeight: '600'}}>{report.competitor_urls_count}</span></span>
+                                    <span>Propias: <span style={{color: '#43e97b', fontWeight: '600'}}>{report.own_urls_count}</span></span>
+                                </div>
+
+                                <div style={{display: 'flex', gap: '8px', fontSize: '0.7rem', color: '#888'}}>
+                                    <span>Vol Total: <span style={{color: '#9b59b6'}}>{(report.total_volume || 0).toLocaleString()}</span></span>
+                                    <span>Keywords: <span style={{color: '#3498db'}}>{report.total_keywords}</span></span>
+                                    <span>Clusters: <span style={{color: '#f39c12'}}>{report.content_clusters?.length || 0}</span></span>
+                                </div>
+
+                                {/* Recomendación */}
+                                <div style={{
+                                    marginTop: '8px',
+                                    padding: '8px',
+                                    background: report.coverage_percentage < 25 ? 'rgba(231,76,60,0.15)' : 'rgba(243,156,18,0.1)',
+                                    borderRadius: '6px',
+                                    fontSize: '0.75rem',
+                                    color: report.coverage_percentage < 25 ? '#e74c3c' : '#f39c12'
+                                }}>
+                                    💡 {report.recommendation}
+                                </div>
+                            </div>
+
+                            {/* Contenido expandido */}
+                            {expandedTopic === idx && (
+                                <div style={{marginTop: '12px', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '12px'}}>
+
+                                    {/* Clusters de contenido con URLs reales */}
+                                    {report.content_clusters && report.content_clusters.length > 0 && (
+                                        <div style={{marginBottom: '15px'}}>
+                                            <h4 style={{fontSize: '0.85rem', color: '#ccc', marginBottom: '10px'}}>
+                                                📝 Contenidos a Crear ({report.content_clusters.length} clusters)
+                                            </h4>
+                                            {report.content_clusters.map((cluster, cidx) => (
+                                                <div key={cidx} style={{
+                                                    background: 'rgba(155,89,182,0.15)',
+                                                    borderRadius: '8px',
+                                                    padding: '12px',
+                                                    marginBottom: '10px',
+                                                    borderLeft: `4px solid ${cluster.priority === 'high' ? '#e74c3c' : cluster.priority === 'medium' ? '#f39c12' : '#3498db'}`
+                                                }}>
+                                                    <div style={{display: 'flex', justifyContent: 'space-between', marginBottom: '8px'}}>
+                                                        <span style={{fontWeight: '600', color: '#9b59b6', fontSize: '0.9rem'}}>
+                                                            {cluster.name}
+                                                        </span>
+                                                        <span style={{
+                                                            fontSize: '0.65rem',
+                                                            padding: '3px 8px',
+                                                            borderRadius: '10px',
+                                                            background: cluster.priority === 'high' ? 'rgba(231,76,60,0.3)' : cluster.priority === 'medium' ? 'rgba(243,156,18,0.3)' : 'rgba(52,152,219,0.3)',
+                                                            color: cluster.priority === 'high' ? '#e74c3c' : cluster.priority === 'medium' ? '#f39c12' : '#3498db',
+                                                            fontWeight: '600'
+                                                        }}>
+                                                            {cluster.priority === 'high' ? '🔥 ALTA' : cluster.priority === 'medium' ? '⚡ MEDIA' : '📌 BAJA'}
+                                                        </span>
+                                                    </div>
+
+                                                    <div style={{fontSize: '0.7rem', color: '#888', marginBottom: '8px'}}>
+                                                        Vol: <span style={{color: '#9b59b6', fontWeight: '600'}}>{(cluster.total_volume || 0).toLocaleString()}</span> ·
+                                                        URLs Referencia: <span style={{color: '#e74c3c'}}>{cluster.urls_count}</span>
+                                                    </div>
+
+                                                    {/* Títulos sugeridos */}
+                                                    {cluster.suggested_titles && cluster.suggested_titles.length > 0 && (
+                                                        <div style={{marginBottom: '8px'}}>
+                                                            <span style={{fontSize: '0.7rem', color: '#667eea', fontWeight: '600'}}>Títulos de referencia:</span>
+                                                            {cluster.suggested_titles.slice(0, 2).map((title, tidx) => (
+                                                                <div key={tidx} style={{
+                                                                    fontSize: '0.75rem',
+                                                                    color: '#ccc',
+                                                                    padding: '4px 8px',
+                                                                    background: 'rgba(0,0,0,0.2)',
+                                                                    borderRadius: '4px',
+                                                                    marginTop: '4px',
+                                                                    fontStyle: 'italic'
+                                                                }}>
+                                                                    "{title}"
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )}
+
+                                                    {/* H2s sugeridos */}
+                                                    {cluster.suggested_h2s && cluster.suggested_h2s.length > 0 && (
+                                                        <div style={{marginBottom: '8px'}}>
+                                                            <span style={{fontSize: '0.7rem', color: '#43e97b', fontWeight: '600'}}>Estructura sugerida (H2):</span>
+                                                            <div style={{display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px'}}>
+                                                                {cluster.suggested_h2s.slice(0, 5).map((h2, hidx) => (
+                                                                    <span key={hidx} style={{
+                                                                        padding: '3px 8px',
+                                                                        background: 'rgba(67,233,123,0.15)',
+                                                                        borderRadius: '4px',
+                                                                        fontSize: '0.7rem',
+                                                                        color: '#43e97b'
+                                                                    }}>
+                                                                        {h2}
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    {/* Keywords del cluster */}
+                                                    <div>
+                                                        <span style={{fontSize: '0.7rem', color: '#f39c12', fontWeight: '600'}}>Keywords a incluir:</span>
+                                                        <div style={{display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px'}}>
+                                                            {cluster.keywords.slice(0, 10).map((kw, kidx) => (
+                                                                <span key={kidx} style={{
+                                                                    padding: '3px 6px',
+                                                                    background: 'rgba(0,0,0,0.3)',
+                                                                    borderRadius: '4px',
+                                                                    fontSize: '0.65rem',
+                                                                    color: '#ccc'
+                                                                }}>
+                                                                    {kw}
+                                                                </span>
+                                                            ))}
+                                                            {cluster.keywords.length > 10 && (
+                                                                <span style={{fontSize: '0.65rem', color: '#888'}}>
+                                                                    +{cluster.keywords.length - 10} más
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    {/* URLs de competidores del cluster */}
+                                                    {cluster.competitor_urls && cluster.competitor_urls.length > 0 && (
+                                                        <div style={{marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed rgba(255,255,255,0.1)'}}>
+                                                            <span style={{fontSize: '0.7rem', color: '#e74c3c', fontWeight: '600'}}>URLs competidores:</span>
+                                                            {cluster.competitor_urls.slice(0, 3).map((cu, cuidx) => (
+                                                                <div key={cuidx} style={{
+                                                                    fontSize: '0.7rem',
+                                                                    color: '#888',
+                                                                    padding: '4px 0',
+                                                                    borderBottom: '1px solid rgba(255,255,255,0.05)'
+                                                                }}>
+                                                                    <a href={cu.url} target="_blank" rel="noopener noreferrer" style={{color: '#3498db', textDecoration: 'none'}}>
+                                                                        {cu.title || cu.url}
+                                                                    </a>
+                                                                    <span style={{marginLeft: '8px', color: '#666'}}>
+                                                                        ({(cu.similarity * 100).toFixed(0)}% similar)
+                                                                    </span>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {/* URLs propias relacionadas */}
+                                    {report.own_urls && report.own_urls.length > 0 && (
+                                        <div style={{marginBottom: '12px'}}>
+                                            <h4 style={{fontSize: '0.85rem', color: '#43e97b', marginBottom: '8px'}}>
+                                                ✅ Tus URLs sobre este topic ({report.own_urls.length})
+                                            </h4>
+                                            {report.own_urls.slice(0, 5).map((url, uidx) => (
+                                                <div key={uidx} style={{
+                                                    padding: '8px',
+                                                    background: 'rgba(67,233,123,0.1)',
+                                                    borderRadius: '6px',
+                                                    marginBottom: '6px',
+                                                    borderLeft: '3px solid #43e97b'
+                                                }}>
+                                                    <a href={url.url} target="_blank" rel="noopener noreferrer" style={{
+                                                        color: '#43e97b',
+                                                        textDecoration: 'none',
+                                                        fontSize: '0.8rem',
+                                                        fontWeight: '500'
+                                                    }}>
+                                                        {url.title || url.url}
+                                                    </a>
+                                                    <div style={{fontSize: '0.7rem', color: '#888', marginTop: '4px'}}>
+                                                        {url.keywords_count} keywords · Vol: {(url.total_volume || 0).toLocaleString()} ·
+                                                        <span style={{color: '#667eea'}}> {(url.similarity * 100).toFixed(0)}% relevante</span>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {/* URLs de competidores */}
+                                    {report.competitor_urls && report.competitor_urls.length > 0 && (
+                                        <div>
+                                            <h4 style={{fontSize: '0.85rem', color: '#e74c3c', marginBottom: '8px'}}>
+                                                ❌ URLs competidores sobre este topic ({report.competitor_urls.length})
+                                            </h4>
+                                            {report.competitor_urls.slice(0, 8).map((url, uidx) => (
+                                                <div key={uidx} style={{
+                                                    padding: '8px',
+                                                    background: 'rgba(231,76,60,0.1)',
+                                                    borderRadius: '6px',
+                                                    marginBottom: '6px',
+                                                    borderLeft: '3px solid #e74c3c'
+                                                }}>
+                                                    <a href={url.url} target="_blank" rel="noopener noreferrer" style={{
+                                                        color: '#e74c3c',
+                                                        textDecoration: 'none',
+                                                        fontSize: '0.8rem',
+                                                        fontWeight: '500'
+                                                    }}>
+                                                        {url.title || url.url}
+                                                    </a>
+                                                    {url.h1 && <div style={{fontSize: '0.7rem', color: '#ccc', marginTop: '2px'}}>H1: {url.h1}</div>}
+                                                    <div style={{fontSize: '0.7rem', color: '#888', marginTop: '4px'}}>
+                                                        {url.keywords_count} keywords · Vol: {(url.total_volume || 0).toLocaleString()} ·
+                                                        <span style={{color: '#667eea'}}> {(url.similarity * 100).toFixed(0)}% relevante</span>
+                                                        {url.competitor_name && <span style={{color: '#f39c12'}}> · {url.competitor_name}</span>}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {/* Keywords relacionados */}
+                                    {report.all_keywords && report.all_keywords.length > 0 && (
+                                        <div style={{marginTop: '12px', paddingTop: '12px', borderTop: '1px solid rgba(255,255,255,0.1)'}}>
+                                            <h4 style={{fontSize: '0.85rem', color: '#667eea', marginBottom: '8px'}}>
+                                                🔑 Keywords relacionados ({report.all_keywords.length})
+                                            </h4>
+                                            <div style={{display: 'flex', flexWrap: 'wrap', gap: '4px'}}>
+                                                {report.all_keywords.slice(0, 25).map((kw, kidx) => (
+                                                    <span key={kidx} style={{
+                                                        padding: '3px 8px',
+                                                        background: 'rgba(102,126,234,0.15)',
+                                                        borderRadius: '4px',
+                                                        fontSize: '0.7rem',
+                                                        color: '#667eea'
+                                                    }}>
+                                                        {kw}
+                                                    </span>
+                                                ))}
+                                                {report.all_keywords.length > 25 && (
+                                                    <span style={{fontSize: '0.7rem', color: '#888', padding: '3px'}}>
+                                                        +{report.all_keywords.length - 25} más
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            );
+        }
+
+        // Chart Component
+        function GapChart({ results, visibleLayers, onToggleLayer, filteredGaps }) {
+            const svgRef = useRef();
+            const containerRef = useRef();
+            const tooltipRef = useRef();
+            const [dimensions, setDimensions] = useState({ width: 700, height: 500 });
+
+            useEffect(() => {
+                const updateDimensions = () => {
+                    if (containerRef.current) {
+                        const rect = containerRef.current.getBoundingClientRect();
+                        setDimensions({ width: rect.width, height: rect.height - 30 });
+                    }
+                };
+                updateDimensions();
+                window.addEventListener('resize', updateDimensions);
+                return () => window.removeEventListener('resize', updateDimensions);
+            }, []);
+
+            useEffect(() => {
+                if (!svgRef.current || !results) return;
+
+                const svg = d3.select(svgRef.current);
+                svg.selectAll('*').remove();
+
+                const margin = { top: 15, right: 15, bottom: 15, left: 15 };
+                const width = dimensions.width - margin.left - margin.right;
+                const height = dimensions.height - margin.top - margin.bottom;
+
+                const allData = [...results.own_data, ...results.competitor_data];
+                if (allData.length === 0) return;
+
+                const xExtent = d3.extent(allData, d => d.x);
+                const yExtent = d3.extent(allData, d => d.y);
+                const xPad = (xExtent[1] - xExtent[0]) * 0.05;
+                const yPad = (yExtent[1] - yExtent[0]) * 0.05;
+
+                const xScale = d3.scaleLinear().domain([xExtent[0] - xPad, xExtent[1] + xPad]).range([0, width]);
+                const yScale = d3.scaleLinear().domain([yExtent[0] - yPad, yExtent[1] + yPad]).range([height, 0]);
+
+                const maxVol = d3.max(allData, d => d.Volume || d.Clicks || 100);
+                const sizeScale = d3.scaleSqrt().domain([0, maxVol]).range([2, 12]);
+
+                const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+                const zoom = d3.zoom().scaleExtent([0.5, 10]).on('zoom', (e) => g.attr('transform', e.transform));
+                svg.call(zoom);
+
+                const getColor = (d) => {
+                    // Compartidas = naranja
+                    if (d.status === 'shared') return COLORS.shared;
+                    // Propios exclusivos (fortalezas) = verde
+                    if (d.source === 'own' && d.status === 'exclusive') return COLORS.ownExclusive;
+                    // Propios compartidos = azul (parte de shared)
+                    if (d.source === 'own') return COLORS.own;
+                    // Competidor exclusivo (gaps) = rojo
+                    return COLORS.competitor;
+                };
+
+                const isVisible = (d) => {
+                    // Compartidas
+                    if (d.status === 'shared') return visibleLayers.shared;
+                    // Propios exclusivos (fortalezas)
+                    if (d.source === 'own' && d.status === 'exclusive') return visibleLayers.own;
+                    // Propios compartidos
+                    if (d.source === 'own') return visibleLayers.shared;
+                    // Gaps (solo competidor)
+                    return visibleLayers.competitor;
+                };
+
+                g.selectAll('.point')
+                    .data(allData.filter(isVisible))
+                    .enter()
+                    .append('circle')
+                    .attr('cx', d => xScale(d.x))
+                    .attr('cy', d => yScale(d.y))
+                    .attr('r', d => sizeScale(d.Volume || d.Clicks || 50))
+                    .attr('fill', d => getColor(d))
+                    .attr('opacity', 0.6)
+                    .attr('stroke', '#fff')
+                    .attr('stroke-width', 0.5)
+                    .style('cursor', 'pointer')
+                    .on('mouseover', function(event, d) {
+                        d3.select(this).attr('opacity', 1).attr('stroke-width', 2);
+                        const tooltip = d3.select(tooltipRef.current);
+                        tooltip.classed('visible', true);
+
+                        // Título de keyword
+                        let html = `<div class="kw">${d.keyword}</div>`;
+
+                        // Estado/Tipo de keyword
+                        let statusLabel = d.status === 'shared' ? 'Compartida' :
+                                         (d.source === 'own' && d.status === 'exclusive') ? 'Fortaleza' :
+                                         d.source === 'own' ? 'Compartida' : 'Gap';
+                        let statusClass = d.status === 'shared' ? 'shared' :
+                                         (d.source === 'own' && d.status === 'exclusive') ? 'own' :
+                                         d.source === 'own' ? 'shared' : 'competitor';
+                        html += `<span class="source ${statusClass}">${statusLabel}</span>`;
+
+                        // Intención de búsqueda
+                        if (d.intent_type) {
+                            const intentColor = INTENT_COLORS[d.intent_type] || '#888';
+                            html += `<div style="font-size:0.7rem;color:${intentColor};margin:4px 0;padding:2px 6px;background:${intentColor}20;border-radius:4px;display:inline-block;">${d.intent_type}</div>`;
+                        }
+
+                        // Score de oportunidad (si es gap)
+                        if (d.opportunity_score) {
+                            html += `<div class="metric-row" style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.1);">Score: <span style="color:#f39c12;font-weight:600;">${d.opportunity_score}</span></div>`;
+                        }
+
+                        // Métricas principales con colores
+                        html += '<div style="margin-top:6px;">';
+                        if (d.Volume !== undefined && d.Volume !== null) {
+                            html += `<div class="metric-row">Volumen: <span style="color:#3498db;">${d.Volume.toLocaleString()}</span></div>`;
+                        }
+                        if (d.Clicks !== undefined && d.Clicks !== null && d.Clicks > 0) {
+                            html += `<div class="metric-row">Clicks: <span style="color:#1abc9c;">${d.Clicks.toLocaleString()}</span></div>`;
+                        }
+                        if (d.Impressions !== undefined && d.Impressions !== null && d.Impressions > 0) {
+                            html += `<div class="metric-row">Impresiones: <span style="color:#95a5a6;">${d.Impressions.toLocaleString()}</span></div>`;
+                        }
+                        if (d.Position !== undefined && d.Position !== null) {
+                            const posColor = d.Position <= 3 ? '#27ae60' : d.Position <= 10 ? '#f1c40f' : d.Position <= 20 ? '#e67e22' : '#e74c3c';
+                            html += `<div class="metric-row">Posición: <span style="color:${posColor};font-weight:600;">${d.Position}</span></div>`;
+                        }
+                        if (d.KD !== undefined && d.KD !== null) {
+                            const kdColor = d.KD <= 30 ? '#27ae60' : d.KD <= 60 ? '#f39c12' : '#e74c3c';
+                            html += `<div class="metric-row">KD: <span style="color:${kdColor};">${d.KD}%</span></div>`;
+                        }
+                        if (d.CPC !== undefined && d.CPC !== null && d.CPC > 0) {
+                            html += `<div class="metric-row">CPC: <span style="color:#27ae60;">$${d.CPC.toFixed(2)}</span></div>`;
+                        }
+                        html += '</div>';
+
+                        // Similitud con keyword propio
+                        if (d.similar_own_keyword) {
+                            html += `<div style="margin-top:8px;padding:6px;background:rgba(39,174,96,0.15);border-radius:4px;font-size:0.7rem;">
+                                <div style="color:#27ae60;font-weight:500;">Similar a propio:</div>
+                                <div style="color:#fff;">"${d.similar_own_keyword}"</div>
+                                <div style="color:#27ae60;">Similitud: ${(d.similarity * 100).toFixed(0)}%</div>
+                            </div>`;
+                        }
+
+                        // Competidores
+                        if (d.competitors && d.competitors.length > 0) {
+                            html += `<div style="margin-top:8px;padding:6px;background:rgba(231,76,60,0.15);border-radius:4px;font-size:0.7rem;">
+                                <div style="color:#e74c3c;font-weight:500;">En ${d.competitors.length} competidor${d.competitors.length > 1 ? 'es' : ''}:</div>
+                                <div style="color:#ccc;">${d.competitors.slice(0, 3).join(', ')}${d.competitors.length > 3 ? '...' : ''}</div>
+                            </div>`;
+                        }
+
+                        // URL si existe
+                        if (d.URL) {
+                            const shortUrl = d.URL.replace(/^https?:\/\/(www\.)?/, '').substring(0, 35);
+                            html += `<div style="margin-top:6px;font-size:0.65rem;color:#3498db;word-break:break-all;">${shortUrl}...</div>`;
+                        }
+
+                        tooltip.html(html);
+                        const rect = containerRef.current.getBoundingClientRect();
+                        let left = event.clientX - rect.left + 15;
+                        let top = event.clientY - rect.top + 15;
+                        // Evitar que el tooltip se salga de la pantalla
+                        if (left + 280 > rect.width) left = event.clientX - rect.left - 290;
+                        if (top + 200 > rect.height) top = event.clientY - rect.top - 210;
+                        tooltip.style('left', `${left}px`).style('top', `${top}px`);
+                    })
+                    .on('mouseout', function() {
+                        d3.select(this).attr('opacity', 0.6).attr('stroke-width', 0.5);
+                        d3.select(tooltipRef.current).classed('visible', false);
+                    });
+
+            }, [results, dimensions, visibleLayers]);
+
+            const handleZoom = (dir) => {
+                const svg = d3.select(svgRef.current);
+                const zoom = d3.zoom().scaleExtent([0.5, 10]);
+                if (dir === 'in') svg.transition().call(zoom.scaleBy, 1.5);
+                else if (dir === 'out') svg.transition().call(zoom.scaleBy, 0.67);
+                else svg.transition().call(zoom.transform, d3.zoomIdentity);
+            };
+
+            return (
+                <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100%' }}>
+                    <svg ref={svgRef} width={dimensions.width} height={dimensions.height}></svg>
+                    <div className="legend">
+                        <div className={`legend-item ${!visibleLayers.own ? 'inactive' : ''}`} onClick={() => onToggleLayer('own')}>
+                            <div className="dot own-exclusive"></div>
+                            <span>Fortalezas ({results?.summary.total_opportunities || 0})</span>
+                        </div>
+                        <div className={`legend-item ${!visibleLayers.shared ? 'inactive' : ''}`} onClick={() => onToggleLayer('shared')}>
+                            <div className="dot shared"></div>
+                            <span>Compartidas ({results?.summary.total_shared || 0})</span>
+                        </div>
+                        <div className={`legend-item ${!visibleLayers.competitor ? 'inactive' : ''}`} onClick={() => onToggleLayer('competitor')}>
+                            <div className="dot competitor"></div>
+                            <span>Gaps ({results?.summary.total_gaps || 0})</span>
+                        </div>
+                    </div>
+                    <div className="zoom-controls">
+                        <button className="zoom-btn" onClick={() => handleZoom('in')}>+</button>
+                        <button className="zoom-btn" onClick={() => handleZoom('out')}>-</button>
+                        <button className="zoom-btn" onClick={() => handleZoom('reset')}>⟲</button>
+                    </div>
+                    <div ref={tooltipRef} className="tooltip"></div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>

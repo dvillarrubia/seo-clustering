@@ -1,0 +1,25 @@
+# Entorno
+.env
+venv/
+__pycache__/
+*.pyc
+
+# Uploads
+uploads/
+logs/
+
+# Cache
+.cache/
+*.cache
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker volumes
+model-cache/
+huggingface-cache/
