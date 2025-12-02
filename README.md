@@ -6,6 +6,7 @@ Sistema de clustering semantico para SEO usando embeddings de texto, UMAP y visu
 
 - **Clustering Multinivel de Keywords**: Agrupa keywords semanticamente similares en dos niveles
 - **Content Gap Analysis V2**: Analiza gaps de contenido contra multiples competidores
+- **Refuerzo de Clusters SEO**: Identifica keywords huerfanas y oportunidades de contenido
 - **Embeddings en Espanol**: Modelo optimizado para texto en espanol (768 dimensiones)
 - **Visualizacion Interactiva**: Graficos de burbujas con D3.js
 - **API REST**: Endpoints para integracion con otras herramientas
@@ -39,6 +40,7 @@ curl http://localhost:5000/health
 | Index | http://localhost:5000/ |
 | Clustering Multinivel | http://localhost:5000/topic-map-keywords-multilevel.html |
 | Content Gap V2 | http://localhost:5000/content-gap-analysis-v2.html |
+| Refuerzo de Clusters | http://localhost:5000/cluster-reinforcement.html |
 | Health Check | http://localhost:5000/health |
 
 ## Configuracion Opcional (LLM para nombres de clusters)

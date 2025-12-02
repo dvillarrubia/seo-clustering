@@ -1640,6 +1640,11 @@ def serve_content_gap():
     """Servir la herramienta de content gap analysis"""
     return send_from_directory('.', 'content-gap-analysis-v2.html')
 
+@app.route('/cluster-reinforcement.html')
+def serve_cluster_reinforcement():
+    """Servir la herramienta de refuerzo de clusters"""
+    return send_from_directory('.', 'cluster-reinforcement.html')
+
 
 @app.route('/cluster_keywords_multilevel', methods=['POST'])
 def cluster_keywords_multilevel():
